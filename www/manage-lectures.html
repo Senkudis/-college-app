@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>إدارة المحاضرات | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026112501">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026112501">
+  <link rel="stylesheet" href="/css/ui.css?v=2026112501">
   <style>
     .lectures-grid {
       display: grid;
@@ -261,16 +261,18 @@
   جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
-<script src="/js/socket-client.js?v=2026110101" defer></script>
+<script src="/js/shared.js?v=2026112501"></script>
+<script src="/js/app.js?v=2026112501"></script>
+<script src="/js/socket-client.js?v=2026112501" defer></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'doctor', 'leader', 'admin'] });
   let allLectures = [];
 
   async function loadSubjects() {
     try {
-      const res  = await CBS.apiGet('/api/subjects');
+      // مواد الدفعة المختارة فقط — كانت القائمة تخلط مواد كل الدفعات
+      const batchId = CBS.getBatchId();
+      const res  = await CBS.apiGet(batchId ? `/api/subjects?batch=${encodeURIComponent(batchId)}` : '/api/subjects');
       const _resData = await CBS.readJson(res);
       const list = _resData.data?.subjects || _resData.subjects || _resData.data || _resData;
       const options = list.map(s => {
@@ -292,7 +294,11 @@
     CBS.showLoading('lecturesGrid', 'جاري تحميل المحاضرات...');
     try {
       const subjectId = document.getElementById('filterSubject').value;
-      const url = subjectId ? `/api/lectures?subject=${encodeURIComponent(subjectId)}` : '/api/lectures';
+      const batchId = CBS.getBatchId();
+      const qs = new URLSearchParams();
+      if (subjectId) qs.set('subject', subjectId);
+      if (batchId) qs.set('batch', batchId);
+      const url = '/api/lectures' + (qs.toString() ? '?' + qs : '');
       const res  = await CBS.apiGet(url);
       const data = await res.json();
       if (!res.ok) throw new Error(data?.message || 'فشل تحميل المحاضرات');
@@ -595,8 +601,8 @@
           <span class="batch-file-name" style="font-weight:700;"><i class="ri-file-line" style="margin-left:4px"></i>${CBS.escapeHTML(item.file.name)}</span>
           <span class="batch-file-size">${fmtSize(item.file.size)}</span>
           <div style="display:flex; gap:4px; margin-right:auto; align-items:center;">
-             <button class="batch-remove-btn" style="color:var(--text-main);" onclick="moveBatchFile(${i}, -1)" ${i===0?'disabled':''} title="لأعلى" aria-label="رجوع"><i class="ri-arrow-up-s-line"></i></button>
-             <button class="batch-remove-btn" style="color:var(--text-main);" onclick="moveBatchFile(${i}, 1)" ${i===batchSelectedFiles.length-1?'disabled':''} title="لأسفل" aria-label="رجوع"><i class="ri-arrow-down-s-line"></i></button>
+             <button class="batch-remove-btn" style="color:var(--text-main);" onclick="moveBatchFile(${i}, -1)" ${i===0?'disabled':''} title="لأعلى" aria-label="تحريك لأعلى"><i class="ri-arrow-up-s-line"></i></button>
+             <button class="batch-remove-btn" style="color:var(--text-main);" onclick="moveBatchFile(${i}, 1)" ${i===batchSelectedFiles.length-1?'disabled':''} title="لأسفل" aria-label="تحريك لأسفل"><i class="ri-arrow-down-s-line"></i></button>
              <button class="batch-remove-btn" onclick="removeBatchFile(${i})" title="إزالة" aria-label="إغلاق"><i class="ri-close-circle-line"></i></button>
           </div>
           <span class="batch-file-status pending" id="bf-status-${i}">في الانتظار</span>

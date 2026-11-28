@@ -319,6 +319,22 @@ router.get("/me/id-card", authMiddleware, (req, res) => {
   return success(res, { code: createIdCardCode(req.user.id) });
 });
 
+/* ملف المستخدم الحالي من قاعدة البيانات: النسخة المحفوظة في localStorage
+   وقت الدخول لا تحمل اسم الدفعة ولا آخر دخول، فكانت بطاقة الهوية عالقة
+   على "..." والحقل يقول "غير متاح". */
+router.get("/me", authMiddleware, async (req, res) => {
+  try {
+    const me = await User.findById(req.user.id)
+      .select("name email roles batch batches studentId lastLogin createdAt")
+      .populate("batch", "name code")
+      .lean();
+    if (!me) return res.status(404).json({ success: false, message: "المستخدم غير موجود" });
+    return success(res, { user: me });
+  } catch (error) {
+    serverError(res, error, "جلب الملف الشخصي");
+  }
+});
+
 // جلب مستخدم محدد (للعميد فقط)
 router.get("/:id", authMiddleware, roleMiddleware("dean", "admin"), async (req, res) => {
   try {
@@ -419,6 +435,17 @@ router.put("/:id", authMiddleware, roleMiddleware("dean", "admin"), async (req, 
     if (isActive !== undefined) updateData.isActive = Boolean(isActive);
     if (req.body.batch !== undefined) updateData.batch = req.body.batch || null;
     if (req.body.batches !== undefined) updateData.batches = Array.isArray(req.body.batches) ? req.body.batches : [];
+
+    /* طالب/ليدر بلا دفعة يرى منصة فارغة (تقويم، مواد، رسوم "غير محدد").
+       التعديل كان يسمح بإفراغ الدفعة — هذا مصدر الطلاب "غير المحددين". */
+    const finalRoles = updateData.roles || user.roles || [];
+    const finalBatch = updateData.batch !== undefined ? updateData.batch : user.batch;
+    const isStudentAccount = finalRoles.includes("student") || finalRoles.includes("leader");
+    const isStaffAccount = finalRoles.some(r => ["dean", "doctor", "admin"].includes(r));
+    const touchesBatchOrRole = updateData.batch !== undefined || updateData.roles !== undefined;
+    if (touchesBatchOrRole && isStudentAccount && !isStaffAccount && !finalBatch) {
+      return fail(res, "الطالب والليدر يجب أن يكونا مربوطين بدفعة");
+    }
 
     /* كلمة المرور من نموذج التعديل: كانت تُرسل ويُتجاهَل الحقل بصمت بينما
        تظهر رسالة "تم تحديث المستخدم" — فيظن العميد أنه غيّرها ويبقى الطالب
@@ -648,7 +675,7 @@ router.get('/portfolio/:id', authMiddleware, async (req, res) => {
     if (isDean) {
       const [totalBatches, totalStudents, totalDoctors, allSubjects] = await Promise.all([
         Batch.countDocuments({ status: 'active' }),
-        User.countDocuments({ roles: 'student', deletedAt: null }),
+        User.countDocuments(require('../utils/studentCount').enrolledStudentFilter()),
         User.countDocuments({ roles: 'doctor', deletedAt: null }),
         Subject.find({}).select('name code level').lean()
       ]);

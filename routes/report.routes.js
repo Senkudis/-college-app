@@ -81,7 +81,7 @@ router.get("/summary", authMiddleware, async (req, res) => {
     // 1. Basic Counts
     const totalStudents = canCount
       // الطلاب الفعليون فقط: طلبات التسجيل المعلّقة والحسابات الموقوفة لا تُحسب
-      ? await User.countDocuments({ roles: { $in: ["student", "leader"] }, isActive: true, isPendingRegistration: { $ne: true }, ...batchFilter })
+      ? await User.countDocuments(require("../utils/studentCount").enrolledStudentFilter(batchFilter))
       : 0;
     const totalSubjects = hasCollegeWideAccess
       ? await Subject.countDocuments({})

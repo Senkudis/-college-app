@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>طلبات التسجيل المعلقة | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026112501">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026112501">
+  <link rel="stylesheet" href="/css/ui.css?v=2026112501">
 
   <style>
     .pending-card {
@@ -108,8 +108,8 @@
   حقوق النشر &copy; <span id="year"></span> كلية النصر التقنية
 </footer>
 
-<script charset="UTF-8" src="/js/shared.js?v=2026110101"></script>
-<script charset="UTF-8" src="/js/app.js?v=2026110101"></script>
+<script charset="UTF-8" src="/js/shared.js?v=2026112501"></script>
+<script charset="UTF-8" src="/js/app.js?v=2026112501"></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'admin', 'leader'] });
   document.getElementById('year').textContent = new Date().getFullYear();
@@ -127,6 +127,9 @@
       if (res.ok && pUsers) {
         _requests = pUsers;
         document.getElementById('pendingCount').textContent = _requests.length;
+        // أدوات القبول/الرفض الجماعي بلا معنى على قائمة فارغة
+        const bulk = document.querySelector('.pr-bulk');
+        if (bulk) bulk.hidden = !_requests.length;
 
         if (!_requests.length) {
           list.innerHTML = '<div style="text-align:center;padding:50px 20px;color:var(--text-muted);"><i class="ri-checkbox-circle-line" style="font-size:3rem;color:#10b981;display:block;margin-bottom:10px;"></i><h3>لا توجد طلبات تسجيل معلقة حالياً</h3><p style="font-size:0.85rem;margin-top:4px;">جميع طلبات الانضمام تمت مراجعتها وقبولها</p></div>';

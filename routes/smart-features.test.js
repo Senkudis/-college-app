@@ -275,3 +275,16 @@ test("3. Verified Digital Student Portfolio (GET /api/users/portfolio/:id)", asy
     assert.strictEqual(res.status, 200);
   });
 });
+
+/* بند 52 من مراجعة 24 نوفمبر: الزر بلا مقرر كان يعلن "تم التوليد بنجاح"
+   ويعرض بطاقة فارغة. بلا نص ولا موضوع يجب أن يرفض الخادم صراحةً. */
+test("AI flashcards reject a request with no text and no topic", async () => {
+  const res = await apiCall("/api/ai/flashcards", {
+    method: "POST",
+    token: studentToken,
+    body: { text: "" }
+  });
+  assert.strictEqual(res.status, 400);
+  assert.strictEqual(res.data.success, false);
+  assert.ok(res.data.message);
+});

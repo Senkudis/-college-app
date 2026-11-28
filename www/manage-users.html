@@ -10,9 +10,9 @@
   <link rel="manifest" href="/manifest.json">
   <title>إدارة المستخدمين | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026112501">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026112501">
+  <link rel="stylesheet" href="/css/ui.css?v=2026112501">
 
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -60,6 +60,17 @@
     .mu-tools select { min-height: 44px; max-width: 40%; padding: 0 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--hm-surface); color: var(--text-main); font: inherit; font-size: 0.84rem; }
     .mu-selectall { display: inline-flex; align-items: center; gap: 6px; margin: 0 2px 10px; font-size: 0.8rem; font-weight: 700; color: var(--text-muted); cursor: pointer; }
     .mu-row .cb-user { width: 18px; height: 18px; flex-shrink: 0; cursor: pointer; }
+    .mu-open { all: unset; display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; border-radius: 10px; }
+    .mu-open:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .mu-open .hm-row-body { min-width: 0; }
+    .mu-off { opacity: .55; }
+    .ud-stats { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin: 14px 0; }
+    .ud-stat { background: var(--bg-hover); border-radius: 12px; padding: 10px 12px; }
+    .ud-stat b { display: block; font-size: 1.15rem; color: var(--text-main); }
+    .ud-stat span { font-size: .78rem; color: var(--text-muted); }
+    .ud-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+    .ud-actions .btn { justify-content: center; display: flex; gap: 6px; align-items: center; text-decoration: none; }
+    .ud-meta { font-size: .86rem; color: var(--text-muted); line-height: 1.9; }
     .mu-av { width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: var(--primary-text); background: var(--primary-light); }
     .hm-list .mu-row + .mu-row::before { inset-inline-start: 96px; }
 </style>
@@ -193,13 +204,24 @@
   </div>
 </div>
 
+<!-- User Details Modal -->
+<div class="modal-overlay" id="userDetailsModal" role="dialog" aria-modal="true" aria-labelledby="udName">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title" id="udName">تفاصيل المستخدم</h3>
+      <button class="modal-close" onclick="CBS.closeModal('userDetailsModal')" aria-label="إغلاق"><i class="ri-close-line"></i></button>
+    </div>
+    <div class="modal-body" id="udBody" style="padding:16px 24px 22px;overflow-y:auto"></div>
+  </div>
+</div>
+
 <footer class="main-footer">
   حقوق النشر &copy; <span id="year"></span> جامعة النصر التقنية &nbsp;|&nbsp; تطوير: ضياء الدين إبراهيم
 </footer>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
-<script src="/js/socket-client.js?v=2026110101" defer></script>
+<script src="/js/shared.js?v=2026112501"></script>
+<script src="/js/app.js?v=2026112501"></script>
+<script src="/js/socket-client.js?v=2026112501" defer></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'admin'] });
 
@@ -277,13 +299,16 @@
         batchesDataAttr = u.batches ? JSON.stringify(u.batches.map(b => String(b._id || b))).replace(/"/g, '&quot;') : '[]';
       } else if (u.batch?.name) where = u.batch.name;
       const batchId = u.batch ? (u.batch._id || u.batch) : '';
-      return `<div class="hm-row mu-row">
+      const inactive = u.isActive === false;
+      return `<div class="hm-row mu-row${inactive ? ' mu-off' : ''}">
           <input type="checkbox" class="cb-user" value="${CBS.escapeHTML(u.email || '')}" aria-label="تحديد">
+          <button type="button" class="mu-open" data-id="${CBS.escapeHTML(String(u._id))}" onclick="openUserDetails(this.dataset.id)" aria-label="تفاصيل ${CBS.escapeHTML(u.name || '')}">
           <span class="mu-av">${CBS.escapeHTML((u.name || '?')[0])}</span>
           <div class="hm-row-body">
-            <div class="hm-row-title">${CBS.escapeHTML(u.name || '-')}</div>
+            <div class="hm-row-title">${CBS.escapeHTML(u.name || '-')}${inactive ? ' <span class="hm-chip" data-tone="danger">موقوف</span>' : ''}</div>
             <div class="hm-row-meta"><span dir="ltr">${CBS.escapeHTML(u.email || '-')}</span>${where ? ' · ' + CBS.escapeHTML(where) : ''}</div>
           </div>
+          </button>
           <span class="hm-row-end">
             <span class="hm-chip">${roleLabels[role] || CBS.escapeHTML(role)}</span>
             <button type="button" class="ui-icon-btn" data-id="${u._id}" data-name="${CBS.escapeHTML(u.name)}" data-email="${CBS.escapeHTML(u.email)}" data-role="${role}" data-batch="${batchId}" data-batches="${batchesDataAttr}" onclick="editUser(this.dataset.id,this.dataset.name,this.dataset.email,this.dataset.role,this.dataset.batch,this.dataset.batches)" title="تعديل" aria-label="تعديل"><i class="ri-edit-line"></i></button>
@@ -375,6 +400,106 @@
     passField.placeholder = 'اتركه فارغاً للإبقاء على كلمة المرور الحالية';
     CBS.openModal('userModal');
     setTimeout(() => { if (document.activeElement !== passField) passField.value = ''; }, 300);
+  }
+
+  /* ===== تفاصيل المستخدم =====
+     كان الضغط على المستخدم لا يفعل شيئاً: لا ملف ولا حضور ولا رسوم ولا إيقاف.
+     النافذة تجمع ذلك من مسارات قائمة (المستخدم، السجل الأكاديمي، الرصيد). */
+  let _detailUser = null;
+  function findUser(id) { return (allUsers || []).find(u => String(u._id) === String(id)); }
+
+  function openUserDetails(id) {
+    const u = findUser(id);
+    if (!u) return;
+    _detailUser = u;
+    const modal = document.getElementById('userDetailsModal');
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    const esc = CBS.escapeHTML.bind(CBS);
+    const role = u.roles?.[0] || 'student';
+    const isStudent = role === 'student' || role === 'leader';
+    const inactive = u.isActive === false;
+    const batchName = u.batch?.name
+      || (role === 'doctor' ? CBS.arCount(u.batches?.length || 0, ['دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة'])
+      : (isStudent ? 'غير مربوط بدفعة' : ''));
+    const uid = encodeURIComponent(String(u._id));
+    document.getElementById('udName').textContent = u.name || '-';
+    document.getElementById('udBody').innerHTML = `
+      <div class="ud-meta">
+        <div><i class="ri-mail-line"></i> <span dir="ltr">${esc(u.email || '-')}</span></div>
+        ${u.phone ? `<div><i class="ri-phone-line"></i> <a href="tel:${esc(u.phone)}" dir="ltr">${esc(u.phone)}</a></div>` : ''}
+        <div><i class="ri-shield-user-line"></i> ${roleLabels[role] || esc(role)}${batchName ? ' · ' + esc(batchName) : ''}</div>
+        <div><i class="ri-toggle-line"></i> الحالة: <b style="color:${inactive ? 'var(--danger)' : 'var(--success)'}">${inactive ? 'موقوف' : 'نشط'}</b></div>
+        <div id="udLastLogin"><i class="ri-time-line"></i> آخر دخول: …</div>
+      </div>
+      ${isStudent ? `<div class="ud-stats">
+        <div class="ud-stat"><b id="udAtt">…</b><span>نسبة الحضور</span></div>
+        <div class="ud-stat"><b id="udBal">…</b><span>المتبقي من الرسوم</span></div>
+        <div class="ud-stat"><b id="udAsg">…</b><span>واجبات مسلّمة</span></div>
+        <div class="ud-stat"><b id="udQuiz">…</b><span>متوسط الاختبارات</span></div>
+      </div>` : '<div style="height:12px"></div>'}
+      <div class="ud-actions">
+        <button type="button" class="btn btn-outline" onclick="udEdit()"><i class="ri-edit-line"></i> تعديل البيانات</button>
+        <button type="button" class="btn btn-outline" onclick="udEdit(true)"><i class="ri-lock-password-line"></i> إعادة كلمة المرور</button>
+        ${isStudent ? `<button type="button" class="btn btn-outline" onclick="udEdit()"><i class="ri-arrow-left-right-line"></i> نقل لدفعة أخرى</button>
+        <a class="btn btn-outline" href="/student-portfolio.html?id=${uid}"><i class="ri-file-user-line"></i> السجل الأكاديمي</a>` : ''}
+        <button type="button" class="btn ${inactive ? 'btn-primary' : 'btn-outline'}" id="udToggleBtn" onclick="udToggleActive()" style="${inactive ? '' : 'color:var(--danger)'}">
+          <i class="${inactive ? 'ri-play-circle-line' : 'ri-pause-circle-line'}"></i> ${inactive ? 'تفعيل الحساب' : 'إيقاف الحساب'}</button>
+      </div>`;
+    CBS.openModal('userDetailsModal');
+
+    const setText = (elId, v) => { const el = document.getElementById(elId); if (el) el.textContent = v; };
+    CBS.apiGet('/api/users/' + uid).then(r => (r.ok ? r.json() : null)).then(j => {
+      const full = j && (j.user || j.data?.user);
+      const last = full && full.lastLogin;
+      const el = document.getElementById('udLastLogin');
+      if (el) el.innerHTML = '<i class="ri-time-line"></i> آخر دخول: ' + (last
+        ? esc(new Date(last).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }))
+        : 'لم يسجّل دخولاً بعد');
+    }).catch(() => {});
+    if (!isStudent) return;
+    CBS.apiGet('/api/users/portfolio/' + uid).then(r => (r.ok ? r.json() : null)).then(j => {
+      const rec = j && (j.data?.academicRecord || j.academicRecord);
+      if (!rec) { ['udAtt', 'udAsg', 'udQuiz'].forEach(k => setText(k, '—')); return; }
+      setText('udAtt', rec.attendanceRate == null ? 'لا سجلات' : rec.attendanceRate + '%');
+      setText('udAsg', String(rec.completedAssignments ?? 0));
+      setText('udQuiz', rec.quizAverage == null ? '—' : rec.quizAverage + '%');
+    }).catch(() => ['udAtt', 'udAsg', 'udQuiz'].forEach(k => setText(k, '—')));
+    CBS.apiGet('/api/financials/balance/' + uid).then(r => (r.ok ? r.json() : null)).then(j => {
+      const bal = j && (j.balance ?? j.data?.balance);
+      setText('udBal', bal == null ? '—' : (Number(bal) || 0).toLocaleString('en-US') + ' ج.س');
+    }).catch(() => setText('udBal', '—'));
+  }
+
+  function udEdit(focusPassword = false) {
+    const u = _detailUser;
+    if (!u) return;
+    CBS.closeModal('userDetailsModal');
+    const role = u.roles?.[0] || 'student';
+    const batchId = u.batch ? (u.batch._id || u.batch) : '';
+    const batches = JSON.stringify((u.batches || []).map(b => String(b._id || b)));
+    editUser(String(u._id), u.name || '', u.email || '', role, batchId, batches);
+    if (focusPassword) setTimeout(() => document.getElementById('userPass')?.focus(), 350);
+  }
+
+  async function udToggleActive() {
+    const u = _detailUser;
+    if (!u) return;
+    const activate = u.isActive === false;
+    if (!activate && !confirm(`إيقاف حساب «${u.name}»؟ لن يتمكن من الدخول حتى يُعاد تفعيله.`)) return;
+    const btn = document.getElementById('udToggleBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await CBS.apiPut('/api/users/' + encodeURIComponent(String(u._id)), { isActive: activate });
+      const j = await CBS.readJson(res);
+      if (!res.ok || j.success === false) throw new Error(j.message || 'تعذّر تحديث الحالة');
+      u.isActive = activate;
+      CBS.toast(activate ? 'تم تفعيل الحساب' : 'تم إيقاف الحساب', '', 'success');
+      renderPage();
+      openUserDetails(String(u._id));
+    } catch (e) {
+      CBS.toast(e.message || 'تعذّر تحديث الحالة', '', 'error');
+      if (btn) btn.disabled = false;
+    }
   }
 
   async function saveUser() {

@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>بطاقات الاستذكار الذكية | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026112501">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026112501">
+  <link rel="stylesheet" href="/css/ui.css?v=2026112501">
   <style>
     .flashcard-scene {
       perspective: 1200px;
@@ -277,8 +277,26 @@
 
 <div id="toast-container"></div>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
+<div class="modal-overlay" id="fcTopicModal" role="dialog" aria-modal="true" aria-labelledby="fcTopicTitle" onclick="if(event.target===this)closeTopicDialog()">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title" id="fcTopicTitle">ماذا تريد أن تراجع؟</div>
+      <button type="button" class="modal-close" aria-label="إغلاق" onclick="closeTopicDialog()"><i class="ri-close-line"></i></button>
+    </div>
+    <div style="padding:18px 24px;">
+      <label for="fcTopicInput" style="font-size:0.85rem;font-weight:700;color:var(--text-muted);display:block;margin-bottom:6px;">اكتب موضوعاً (مثل: هياكل البيانات — المكدس) أو الصق نص المحاضرة</label>
+      <textarea id="fcTopicInput" class="form-control" rows="6" dir="rtl" style="width:100%;resize:vertical;"></textarea>
+      <p style="font-size:0.78rem;color:var(--text-muted);margin:8px 0 0;">أو اختر مقرراً من القائمة لتوليد البطاقات من محتواه مباشرة.</p>
+    </div>
+    <div style="padding:0 24px 20px;display:flex;gap:10px;justify-content:flex-start;">
+      <button type="button" class="btn btn-primary" onclick="submitTopicDialog()"><i class="ri-sparkling-fill"></i> توليد</button>
+      <button type="button" class="btn btn-outline" onclick="closeTopicDialog()">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/shared.js?v=2026112501"></script>
+<script src="/js/app.js?v=2026112501"></script>
 <script>
   CBS.init({ requireAuth: true });
   const user = CBS.getUser();
@@ -327,26 +345,68 @@
     // Load local stored deck for this subject or generate
     const saved = localStorage.getItem(`deck_${subjectId}`);
     if (saved) {
-      currentDeck = JSON.parse(saved);
-      startDeck(currentDeck);
+      currentDeck = cleanCards(JSON.parse(saved));
+      if (currentDeck.length) startDeck(currentDeck);
+      else { localStorage.removeItem(`deck_${subjectId}`); generateAiCards(); }
     } else {
       generateAiCards();
     }
   }
 
-  async function generateAiCards() {
+  /* بطاقة صالحة = سؤال وإجابة غير فارغين. كان الزر يعلن "نجاحاً" ويعرض
+     بطاقة فارغة 1/1 حين يُرجع النموذج عناصر بلا نص (بند 52 في المراجعة). */
+  function cleanCards(cards) {
+    if (!Array.isArray(cards)) return [];
+    return cards.map(c => ({
+      q: String((c && (c.q || c.question)) || '').trim(),
+      a: String((c && (c.a || c.answer)) || '').trim()
+    })).filter(c => c.q && c.a);
+  }
+
+  /* بلا مقرر محدد لا يوجد ما نولّد منه — نطلب موضوعاً أو نصاً بدل
+     إرسال طلب فارغ للنموذج. */
+  function openTopicDialog() {
+    const modal = document.getElementById('fcTopicModal');
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    document.getElementById('fcTopicInput').value = '';
+    modal.classList.add('show');
+    document.body.classList.add('modal-open');
+    setTimeout(() => document.getElementById('fcTopicInput').focus(), 80);
+  }
+  function closeTopicDialog() {
+    document.getElementById('fcTopicModal').classList.remove('show');
+    document.body.classList.remove('modal-open');
+  }
+  function submitTopicDialog() {
+    const val = document.getElementById('fcTopicInput').value.trim();
+    if (val.length < 3) {
+      CBS.toast('اكتب موضوعاً أو الصق نصاً للمراجعة أولاً', '', 'error');
+      return;
+    }
+    closeTopicDialog();
+    generateAiCards({ manualText: val });
+  }
+
+  async function generateAiCards(opts = {}) {
     const subjectSelect = document.getElementById('subjectSelect');
     const subjectId = subjectSelect.value;
-    const subjectName = subjectSelect.options[subjectSelect.selectedIndex]?.text || 'المادة الأكاديمية';
+    const manualText = (opts.manualText || '').trim();
+
+    if (!subjectId && !manualText) {
+      openTopicDialog();
+      return;
+    }
+    const subjectName = subjectId
+      ? (subjectSelect.options[subjectSelect.selectedIndex]?.text || '')
+      : '';
 
     const btn = document.getElementById('generateAiCardsBtn');
     btn.disabled = true;
     btn.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> جاري التوليد...';
 
     try {
-      // جلب سياق المادة
-      let contextText = '';
-      if (subjectId) {
+      let contextText = manualText;
+      if (subjectId && !contextText) {
         try {
           const cRes = await CBS.apiGet(`/api/ai/subject-context/${subjectId}`);
           const cData = await CBS.readJson(cRes);
@@ -354,21 +414,23 @@
         } catch {}
       }
 
-      const res = await CBS.apiPost('/api/ai/flashcards', {
-        text: contextText,
-        subjectTitle: subjectName
-      });
-      const data = await CBS.readJson(res);
+      const payload = { text: contextText };
+      if (subjectName) payload.subjectTitle = subjectName;
+      // نص قصير مكتوب يدوياً هو "الموضوع" نفسه
+      if (!subjectName && manualText.length < 10) payload.lectureTitle = manualText;
 
-      if (data.success && Array.isArray(data.cards) && data.cards.length > 0) {
-        currentDeck = data.cards;
-        if (subjectId) localStorage.setItem(`deck_${subjectId}`, JSON.stringify(currentDeck));
-        CBS.toast('تم توليد بطاقات المراجعة بنجاح', '', 'success');
+      const res = await CBS.apiPost('/api/ai/flashcards', payload);
+      const data = await CBS.readJson(res);
+      const cards = cleanCards(data.cards);
+
+      if (data.success && cards.length > 0) {
+        currentDeck = cards;
+        if (subjectId && !manualText) localStorage.setItem(`deck_${subjectId}`, JSON.stringify(currentDeck));
+        CBS.toast(`تم توليد بطاقات المراجعة (${cards.length})`, '', 'success');
         startDeck(currentDeck);
       } else {
-        // الخادم يشرح السبب (حصة مستنفدة، مادة بلا محتوى، رد غير صالح) —
-        // إخفاؤه خلف رسالة عامة كان يجعل العطل غير قابل للتشخيص
-        const reason = data.message || 'تعذر توليد البطاقات تلقائياً، يرجى المحاولة لاحقاً';
+        // الخادم يشرح السبب (حصة مستنفدة، مادة بلا محتوى، رد غير صالح)
+        const reason = (data.success ? '' : data.message) || 'لم يُعِد كيدي بطاقات صالحة — جرّب موضوعاً أوضح أو مادة بها محتوى نصي';
         CBS.toast(reason, '', 'error');
         console.error('[flashcards/generateAiCards] رد الخادم:', data);
       }

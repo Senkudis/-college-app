@@ -20,10 +20,16 @@ const createRateLimiter = (windowMs, max, message, keyGenerator, skipSuccessfulR
     legacyHeaders: false,
     skipSuccessfulRequests,
     handler: (req, res) => {
+      /* الوقت المتبقي الفعلي حتى تُفرَّغ النافذة، لا طول النافذة كلها —
+         ليعرف المستخدم متى يعود بدل رسالة مبهمة. */
+      const resetAt = req.rateLimit?.resetTime ? new Date(req.rateLimit.resetTime).getTime() : 0;
+      const retryAfter = Math.max(1, Math.ceil(((resetAt || Date.now() + windowMs) - Date.now()) / 1000));
+      const minutes = Math.ceil(retryAfter / 60);
+      res.set('Retry-After', String(retryAfter));
       res.status(429).json({
         success: false,
-        message,
-        retryAfter: Math.ceil(windowMs / 1000)
+        message: `${message} (أعد المحاولة بعد ${minutes} ${minutes <= 10 && minutes > 2 ? 'دقائق' : 'دقيقة'})`,
+        retryAfter
       });
     },
     validate: { ip: false, default: false } // Disable validation to prevent IPv6 crash
@@ -37,21 +43,36 @@ const createRateLimiter = (windowMs, max, message, keyGenerator, skipSuccessfulR
    خمس محاولات دخول خاطئة من خمسة طلاب كانت تقفل الدخول على الجميع خمس
    دقائق، وألف طلب في ربع ساعة تستهلكها بضع عشرات من الطلاب يتصفحون معاً.
    نعدّ لكل مستخدم/حساب، ونُبقي على الـIP سقفاً أعلى بكثير ضد الإغراق. */
-const userFromToken = (req) => {
+const tokenClaims = (req) => {
+  if (req._rlClaims !== undefined) return req._rlClaims;
   const h = req.headers?.authorization;
-  if (!h || !h.startsWith('Bearer ')) return null;
-  try {
-    // تحقق كامل من التوقيع: توكن مزوّر لا يمنح صاحبه دلواً جديداً في كل طلب
-    const d = jwt.verify(h.slice(7).trim(), process.env.JWT_SECRET);
-    return d.id || d._id || d.userId || null;
-  } catch { return null; }
+  let claims = null;
+  if (h && h.startsWith('Bearer ')) {
+    try {
+      // تحقق كامل من التوقيع: توكن مزوّر لا يمنح صاحبه دلواً جديداً في كل طلب
+      claims = jwt.verify(h.slice(7).trim(), process.env.JWT_SECRET);
+    } catch { claims = null; }
+  }
+  req._rlClaims = claims;
+  return claims;
+};
+const userFromToken = (req) => {
+  const d = tokenClaims(req);
+  return d ? (d.id || d._id || d.userId || null) : null;
+};
+/* الطاقم الإداري يفتح لوحات تُطلق عشرات الطلبات (تقارير، مالية، مزامنة)،
+   وحُظر العميد فعلاً أثناء استخدام عادي. سقفه أعلى بخمسة أضعاف. */
+const STAFF_ROLES = ['dean', 'admin', 'doctor'];
+const apiMax = (req) => {
+  const roles = tokenClaims(req)?.roles;
+  return Array.isArray(roles) && roles.some(r => STAFF_ROLES.includes(r)) ? 5000 : 1000;
 };
 const emailKey = (req) => String(req.body?.email || '').trim().toLowerCase().slice(0, 200);
 
 // General API limiter: per signed-in user, per IP for anonymous traffic
 const apiLimiter = createRateLimiter(
   15 * 60 * 1000,
-  1000,
+  apiMax,
   'طلبات كثيرة جداً، يرجى الانتظار قبل المحاولة مرة أخرى',
   (req) => { const uid = userFromToken(req); return uid ? `user:${uid}` : `ip:${getIpPrefix(req.ip)}`; }
 );

@@ -269,7 +269,7 @@ router.get("/report", auth, async (req, res) => {
     const studentIdObj = new mongoose.Types.ObjectId(req.user.id);
 
     const [allAssignments, submissions, attendanceAgg, bySubjectAgg, quizAttempts] = await Promise.all([
-      batchId ? Assignment.countDocuments({ batches: batchId }) : 0,
+      batchId ? Assignment.find({ batches: batchId }).distinct("_id") : [],
 
       StudentSubmission.find({ student: req.user.id })
         .select("assignment status grade submissionDate isLate")
@@ -330,10 +330,27 @@ router.get("/report", auth, async (req, res) => {
       ? Math.round((present / totalSessions) * 100)
       : null;
 
-    const bySubject = bySubjectAgg.map(item => ({
-      subjectName: item.subjectDoc?.name || "مادة دراسية",
-      rate: item.total > 0 ? Math.round((item.present / item.total) * 100) : 0
-    }));
+    /* الأسماء من المقررات مباشرة. مقرر محذوف لا يظهر صفاً باسم عام
+       "مادة دراسية" في المخطط (كان يوحي بمادة حقيقية بلا اسم). */
+    const subjectIds = bySubjectAgg.map(item => item._id).filter(Boolean);
+    const subjectNames = new Map((subjectIds.length
+      ? await Subject.find({ _id: { $in: subjectIds } }).select("name").lean()
+      : []).map(sub => [String(sub._id), sub.name]));
+    const bySubject = bySubjectAgg
+      .map(item => ({
+        subjectName: item.subjectDoc?.name || subjectNames.get(String(item._id)) || null,
+        rate: item.total > 0 ? Math.round((item.present / item.total) * 100) : 0
+      }))
+      .filter(item => item.subjectName);
+
+    /* "المنجزة X من Y": Y واجبات الدفعة، فـX يجب أن يكون من نفس المجموعة —
+       كان يعدّ كل تسليمات الطالب (بما فيها واجبات محذوفة أو دفعة أخرى)
+       فيظهر "1 من 1" وصفحة الواجبات فارغة. */
+    const batchAssignmentIds = new Set((allAssignments || []).map(String));
+    const submittedInBatch = submissions.filter(sub => {
+      const aid = sub.assignment?._id || sub.assignment;
+      return aid && batchAssignmentIds.has(String(aid));
+    }).length;
 
     // إحصائيات الواجبات
     const gradedSubmissions = submissions.filter(s => s.grade !== undefined);
@@ -374,8 +391,8 @@ router.get("/report", auth, async (req, res) => {
       totalPoints: student.points || 0,
       assignments: {
         total: submissions.length,
-        submittedCount: submissions.length,
-        totalCount: allAssignments,
+        submittedCount: submittedInBatch,
+        totalCount: batchAssignmentIds.size,
         graded: gradedSubmissions.length,
         avgGrade,
         late: submissions.filter(s => s.isLate).length,

@@ -9,9 +9,9 @@
   <link rel="manifest" href="/manifest.json">
   <title>حسابي | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026112501">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026112501">
+  <link rel="stylesheet" href="/css/ui.css?v=2026112501">
   <style>
     /* ── Profile Hero ── */
     /* صف هوية واحد بدل غلاف متدرج بفقاعات زخرفية: الاسم والدور يُقرآن من نظرة */
@@ -398,6 +398,11 @@
       <div class="hm-row-body"><div class="hm-row-title">حاسبة المعدل</div><div class="hm-row-meta">تقدير تقريبي لمعدلك الفصلي</div></div>
       <span class="hm-row-end"><i class="ri-arrow-left-s-line" aria-hidden="true"></i></span>
     </div>
+    <div class="hm-row pf-click" role="button" tabindex="0" onclick="CBS.showOnboarding(true)" onkeydown="if(event.key==='Enter'){CBS.showOnboarding(true)}">
+      <span class="hm-ic"><i class="ri-route-line"></i></span>
+      <div class="hm-row-body"><div class="hm-row-title">الجولة التعريفية</div><div class="hm-row-meta">إعادة عرض شرح أقسام التطبيق</div></div>
+      <span class="hm-row-end"><i class="ri-arrow-left-s-line" aria-hidden="true"></i></span>
+    </div>
   </div>
 
   <!-- ── الإعدادات: مفاتيح حقيقية بدل مربعات اختيار ── -->
@@ -440,9 +445,9 @@
   جميع الحقوق محفوظة &copy; <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
-<script src="/js/socket-client.js?v=2026110101" defer></script>
+<script src="/js/shared.js?v=2026112501"></script>
+<script src="/js/app.js?v=2026112501"></script>
+<script src="/js/socket-client.js?v=2026112501" defer></script>
 <script>
   /* ===== رمز QR لبطاقة الهوية ===== */
   let idVerifyUrl = '';
@@ -580,7 +585,7 @@
   if (user.studentId) sidEl.textContent = user.studentId;
   else sidEl.closest('.id-card-meta')?.remove();
   document.getElementById('idCardRoleBadge').textContent = roleLabel;
-  document.getElementById('idCardBatch').textContent = '...';
+  document.getElementById('idCardBatch').textContent = 'جاري التحميل';
 
   /* الـQR رابط موقَّع إلى صفحة التحقق العامة /id/<code> — كان JSON نصياً
      (الاسم والبريد والمعرّف) فيعرضه الماسح نصاً لا يفتح شيئاً ويكشف البريد.
@@ -593,9 +598,18 @@
   document.getElementById('infoRole').textContent  = roleLabel;
 
   // Batch — جلب الاسم الحقيقي من API
+  /* المصدر الأول: ملف المستخدم من الخادم (اسم الدفعة وآخر دخول). */
+  const mePromise = CBS.apiGet('/api/users/me')
+    .then(r => (r && r.ok ? r.json() : null))
+    .then(j => (j && (j.data?.user || j.user)) || null)
+    .catch(() => null);
+
   (async function loadBatchName() {
     let batchName = null;
     try {
+      const me = await mePromise;
+      if (me && me.batch && typeof me.batch === 'object' && me.batch.name) batchName = me.batch.name;
+
       // محاولة 1: user.batch كـ object مع name (يحدث إذا كان السيرفر populate البيانات)
       if (user.batch && typeof user.batch === 'object' && user.batch.name) {
         batchName = user.batch.name;
@@ -650,10 +664,17 @@
     document.getElementById('batchLabel').textContent  = displayName;
   })();
 
-  document.getElementById('infoLastSeen').textContent =
-    user.lastLogin
-      ? new Date(user.lastLogin).toLocaleDateString('ar-EG-u-nu-latn', { year:'numeric', month:'long', day:'numeric' })
-      : 'غير متاح';
+  (async () => {
+    const me = await mePromise;
+    const last = (me && me.lastLogin) || user.lastLogin;
+    const row = document.getElementById('infoLastSeen');
+    if (last) {
+      row.textContent = new Date(last).toLocaleString('ar-EG-u-nu-latn', { year:'numeric', month:'long', day:'numeric', hour:'numeric', minute:'2-digit' });
+    } else {
+      // لا بيانات = لا سطر، بدل "غير متاح" الدائم
+      row.closest('.hm-row')?.remove();
+    }
+  })();
 
   // Role-based Quick Actions filtering
 

@@ -163,7 +163,7 @@ router.get("/", auth, async (req, res) => {
         icon: "ri-book-2-line",
         _id: s._id,
         title: s.name,
-        subtitle: `مقرر دراسي · المستوى ${s.level || ""}`,
+        subtitle: `مقرر دراسي${s.level ? " · " + (/^المستوى/.test(String(s.level).trim()) ? s.level : "المستوى " + s.level) : ""}`,
         url: `/subject.html?id=${s._id}`
       })),
 

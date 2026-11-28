@@ -1908,7 +1908,14 @@ router.post('/ask', aiGuard, async (req, res) => {
 router.post('/flashcards', aiGuard, async (req, res) => {
   try {
     const { text, subjectTitle, lectureTitle } = req.body;
-    const content = (text && text.trim().length >= 10) ? text.slice(0, 10000) : `الموضوع: ${lectureTitle || 'المحاضرة'} - المادة: ${subjectTitle || 'المادة الأكاديمية'}`;
+    const hasText = typeof text === 'string' && text.trim().length >= 10;
+    const topic = [lectureTitle, subjectTitle].map(v => (typeof v === 'string' ? v.trim() : '')).filter(Boolean);
+    /* بلا نص ولا موضوع كان النموذج يُطلب منه "بطاقات عن المادة الأكاديمية"
+       فيُرجع عناصر فارغة، والواجهة تعلن نجاحاً ببطاقة فارغة (بند 52). */
+    if (!hasText && topic.length === 0) {
+      return res.status(400).json({ success: false, message: 'اختر مقرراً أو اكتب موضوعاً/نصاً لتوليد البطاقات منه.' });
+    }
+    const content = hasText ? text.slice(0, 10000) : `الموضوع: ${lectureTitle || 'المحاضرة'} - المادة: ${subjectTitle || '—'}`;
     
     const prompt = `${JSON_SYSTEM_PROMPT}
 
@@ -1924,8 +1931,14 @@ router.post('/flashcards', aiGuard, async (req, res) => {
 
 [المحتوى]
 ${content}`;
-    const cards = parseJsonArray(await askAIWithUltimateFallback(prompt, { maxOutputTokens: 2000, temperature: 0.4 }));
-    if (!Array.isArray(cards) || cards.length === 0) {
+    const parsed = parseJsonArray(await askAIWithUltimateFallback(prompt, { maxOutputTokens: 2000, temperature: 0.4 }));
+    const cards = (Array.isArray(parsed) ? parsed : [])
+      .map(c => ({
+        q: String((c && (c.q || c.question)) || '').trim(),
+        a: String((c && (c.a || c.answer)) || '').trim()
+      }))
+      .filter(c => c.q && c.a);
+    if (cards.length === 0) {
       return res.status(502).json({ success: false, message: 'النموذج لم يُعِد بطاقات صالحة — حاول مرة أخرى أو اختر مادة بها محتوى نصي.' });
     }
     res.json({ success: true, cards });

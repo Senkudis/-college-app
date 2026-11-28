@@ -1442,13 +1442,28 @@ const CBS = {
   // ملاحظة: showLoading معرّفة أسفل الملف (نسخة الهيكل العظمي/skeleton)  كان هناك
   // تعريفان لنفس المفتاح فيطغى الأخير على الأول ويصبح هذا الأول شيفرة ميتة.
 
-  showEmpty(containerId, msg = 'لا توجد بيانات', icon = 'ri-inbox-line') {
+  showEmpty(containerId, msg = 'لا توجد بيانات', icon = 'ri-inbox-line', opts = {}) {
     const el = document.getElementById(containerId);
     if (!el) return;
-    el.innerHTML = `
-      <div class="empty-state">
-        <i class="${icon}"></i>
-        <p>${msg}</p>
+    el.innerHTML = this.emptyState({ title: msg, icon, ...opts });
+  },
+
+  /* حالة فارغة موحّدة: أيقونة + عنوان + شرح + إجراء اختياري.
+     action: { label, href } أو { label, onclick } (onclick نص دالة ثابت من الشيفرة لا من المستخدم). */
+  emptyState({ title = 'لا توجد بيانات', text = '', icon = 'ri-inbox-line', action = null } = {}) {
+    const esc = (v) => this.escapeHTML(String(v ?? ''));
+    let act = '';
+    if (action && action.label) {
+      act = action.href
+        ? `<a class="btn btn-primary" style="margin-top:14px;display:inline-flex;gap:6px" href="${esc(action.href)}">${action.icon ? `<i class="${esc(action.icon)}" style="font-size:1rem;margin:0;opacity:1"></i>` : ''}${esc(action.label)}</a>`
+        : `<button type="button" class="btn btn-primary" style="margin-top:14px;display:inline-flex;gap:6px" onclick="${esc(action.onclick || '')}">${action.icon ? `<i class="${esc(action.icon)}" style="font-size:1rem;margin:0;opacity:1"></i>` : ''}${esc(action.label)}</button>`;
+    }
+    return `
+      <div class="empty-state" role="status">
+        <i class="${esc(icon)}" aria-hidden="true"></i>
+        <p>${esc(title)}</p>
+        ${text ? `<div style="font-size:0.85rem;margin-top:4px">${esc(text)}</div>` : ''}
+        ${act}
       </div>`;
   },
 
@@ -1746,8 +1761,8 @@ const CBS = {
         <div id="global-search-box">
           <div id="global-search-header">
             <i class="ri-search-line" style="font-size:1.4rem;color:var(--primary)"></i>
-            <input id="global-search-input" type="text" placeholder="ابحث  ي المواد، الواجبات، الإشعارات..." dir="rtl" autocomplete="off">
-            <button onclick="CBS.closeSearch()" style="background:none;border:none;cursor:pointer;font-size:1.4rem;color:var(--text-muted)"><i class="ri-close-line"></i></button>
+            <input id="global-search-input" type="text" placeholder="ابحث في المواد، الواجبات، الإشعارات..." aria-label="بحث شامل" dir="rtl" autocomplete="off">
+            <button type="button" aria-label="إغلاق البحث" onclick="CBS.closeSearch()" style="background:none;border:none;cursor:pointer;font-size:1.4rem;color:var(--text-muted)"><i class="ri-close-line"></i></button>
           </div>
           <div id="global-search-results"><div class="search-no-results"><i class="ri-search-2-line" style="font-size:2rem;display:block;margin-bottom:8px"></i>اكتب للبحث...</div></div>
         </div>`;
@@ -1789,13 +1804,35 @@ const CBS = {
         return;
       }
       const resJson = await res.json();
-      const results = resJson.data?.results || resJson.results || {};
-      
+      /* الخادم يُرجع results مصفوفة واحدة مسطّحة لكل عنصر فيها type
+         (subject, lecture, video, ...). الواجهة كانت تقرأها ككائن مقسّم
+         (results.subjects) فلا يظهر شيء أبداً رغم وجود نتائج. نجمّعها هنا،
+         ونقبل الشكل المقسّم القديم إن عاد. */
+      const raw = resJson.data?.results ?? resJson.results ?? [];
+      const typeToGroup = {
+        subject: 'subjects', lecture: 'lectures', video: 'videos', assignment: 'assignments',
+        notification: 'notifications', student: 'users', user: 'users', news: 'news', gallery: 'gallery',
+      };
+      let results = {};
+      if (Array.isArray(raw)) {
+        raw.forEach(item => {
+          const key = typeToGroup[item && item.type];
+          if (!key) return;
+          (results[key] = results[key] || []).push(item);
+        });
+      } else if (raw && typeof raw === 'object') {
+        results = raw;
+      }
+
       const groups = [
         { key: 'subjects',      label: 'المواد الدراسية',     icon: 'ri-book-2-line' },
+        { key: 'lectures',      label: 'المحاضرات',           icon: 'ri-file-text-line' },
+        { key: 'videos',        label: 'الفيديوهات',          icon: 'ri-video-line' },
         { key: 'assignments',   label: 'الواجبات والتكاليف',   icon: 'ri-task-line' },
         { key: 'notifications', label: 'الإشعارات والتنبيهات', icon: 'ri-notification-3-line' },
         { key: 'users',         label: 'المستخدمون',         icon: 'ri-user-3-line' },
+        { key: 'news',          label: 'الأخبار',            icon: 'ri-newspaper-line' },
+        { key: 'gallery',       label: 'معرض الصور',         icon: 'ri-gallery-line' },
       ];
       let html = '';
       let found = false;
@@ -1822,6 +1859,36 @@ const CBS = {
     } catch {
       resultsEl.innerHTML = '<div class="search-no-results">حدث خطأ في البحث</div>';
     }
+  },
+
+  /* طالب/ليدر بلا دفعة يرى تقويماً فارغاً ومواد "جاري التحميل" ثم لا شيء،
+     بلا أي تفسير. نتحقق مرة لكل جلسة ونعرض بانراً ثابتاً يشرح السبب. */
+  async _checkStudentBatch() {
+    try {
+      const user = this.getUser();
+      const roles = (user && user.roles) || [];
+      const isStudent = roles.includes('student') || roles.includes('leader');
+      const isStaff = roles.some(r => ['dean', 'doctor', 'admin'].includes(r));
+      if (!isStudent || isStaff) return;
+      const key = 'cbs_batch_ok_' + (this.getUserId ? this.getUserId() : (user.id || user._id));
+      let state = sessionStorage.getItem(key);
+      if (state === null) {
+        const res = await this.apiGet('/api/users/me');
+        if (!res || !res.ok) return; // لا نحكم بلا بيانات
+        const json = await res.json();
+        const me = json.data?.user || json.user;
+        state = me && me.batch ? '1' : '0';
+        sessionStorage.setItem(key, state);
+      }
+      if (state !== '0' || document.getElementById('cbsNoBatchBanner')) return;
+      const host = document.querySelector('main') || document.querySelector('.page-content') || document.body;
+      const bar = document.createElement('div');
+      bar.id = 'cbsNoBatchBanner';
+      bar.setAttribute('role', 'alert');
+      bar.style.cssText = 'display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--warning-bg);color:var(--warning-text);border:1px solid currentColor;font-weight:600;font-size:0.9rem;line-height:1.6';
+      bar.innerHTML = '<i class="ri-error-warning-line" style="font-size:1.3rem;flex-shrink:0"></i><div>حسابك غير مربوط بدفعة دراسية بعد، لذلك لن تظهر لك المواد والمحاضرات والجدول. تواصل مع شؤون الطلاب أو رئيس دفعتك لربط حسابك.</div>';
+      host.prepend(bar);
+    } catch (e) { /* البانر تحسين — لا يكسر الصفحة */ }
   },
 
   openSearch() {
@@ -2594,6 +2661,9 @@ const CBS = {
     if (!/\/(dashboard|admin_dashboard)\.html$/.test(location.pathname)) return;
     const user = this.getUser();
     if (!user || user.firstLogin) return;
+    /* العميد يُعرض أمام الإدارة: لا جولة تفتح فوق لوحته تلقائياً.
+       متاحة له يدوياً من الملف الشخصي (الجولة التعريفية). */
+    if ((user.roles || []).some(r => r === 'dean' || r === 'admin')) return;
     let seen = false;
     try { seen = localStorage.getItem(`${this._ONBOARD_KEY}:${user.id || user._id}`) === '1'; } catch (e) {}
     if (!seen) setTimeout(() => this.showOnboarding(), 700);
@@ -3530,6 +3600,7 @@ const CBS = {
       this._dedupePageHeadings();                      // إزالة العناوين المكرّرة
       this._normalizeShell();                          // ترويسة موحّدة: رجوع · العنوان · الإجراءات
       this._initGlobalSearch(); // Global search overlay
+      this._checkStudentBatch(); // بانر "حسابك غير مربوط بدفعة"
       this.initScrollAnimations(); // Scroll animations for cards and stats
       
       // تهيئة الإشعارات الحقيقية (FCM) وقنوات Android (تطبيق الهاتف فقط) — القنوات تُنشأ داخلها

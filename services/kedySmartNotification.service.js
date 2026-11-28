@@ -210,9 +210,20 @@ async function evaluateAndSendSmartNudges(io = null) {
 
         if (hoursInactive >= 24) {
           const streak = student.studyStreak || 1;
+          /* كان النص نفسه حرفياً كل يوم فيتكدّس في القائمة كأنه تكرار.
+             نُدوّر بين صيغ مختلفة حسب اليوم. */
+          const variants = [
+            { title: `🔥 كيدي: حافظ على ستريك المذاكرة (${streak} أيام)!`,
+              message: `يا ${firstName}، 5 دقائق اليوم في حل كويز أو مراجعة سريعة تحافظ على ستريكك 🦉` },
+            { title: `📚 كيدي: مراجعة سريعة قبل نهاية اليوم؟`,
+              message: `يا ${firstName}، بطاقات استذكار قليلة الآن تثبّت ما درسته هذا الأسبوع.` },
+            { title: `⏳ كيدي: ستريك ${streak} أيام بانتظارك`,
+              message: `يا ${firstName}، افتح المنصة دقيقتين وراجع آخر محاضرة لتستمر سلسلتك.` }
+          ];
+          const v = variants[Math.floor(now.getTime() / 86400000) % variants.length];
           nudgePayload = {
-            title: `🔥 كيدي: حافظ على ستريك المذاكرة (${streak} أيام)!`,
-            message: `يا ${firstName}، كيدي اشتاق لك! 5 دقائق اليوم في حل كويز أو مراجعة سريعة تبقيك في صدارة دفعتك 🦉✨`,
+            title: v.title,
+            message: v.message,
             url: `/flashcards.html`,
             actionType: 'streak_protection'
           };

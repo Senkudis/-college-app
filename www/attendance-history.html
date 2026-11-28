@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>سجل الحضور | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026112501">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026112501">
+  <link rel="stylesheet" href="/css/ui.css?v=2026112501">
   <!-- يُنتج ملف xlsx حقيقياً؛ بدونه يتراجع التصدير إلى CSV -->
   <script src="/vendor/xlsx.full.min.js"></script>
   <style>
@@ -143,9 +143,9 @@
   جميع الحقوق محفوظة &copy; <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
-<script src="/js/socket-client.js?v=2026110101" defer></script>
+<script src="/js/shared.js?v=2026112501"></script>
+<script src="/js/app.js?v=2026112501"></script>
+<script src="/js/socket-client.js?v=2026112501" defer></script>
 <script>
   CBS.init();
   const user = CBS.getUser();
@@ -175,11 +175,15 @@
   const pct = r => `\u2066${r}%\u2069`;
 
   function renderPersonal(list) {
-    const present = list.filter(h => h.status === 'present').length;
-    const rate = list.length ? Math.round(present / list.length * 100) : 0;
+    /* سجلات مقرر حُذف (subject = null) تظهر في السجل التفصيلي باسم
+       "مقرر محذوف"، لكنها لا تدخل في النسبة ولا في "حسب المادة" — كانت تظهر
+       مادةً باسم "غير محدد" وتغيّر نسبة الطالب. */
+    const counted = list.filter(h => h.subject && h.subject.name);
+    const present = counted.filter(h => h.status === 'present').length;
+    const rate = counted.length ? Math.round(present / counted.length * 100) : 0;
     const bySubject = {};
-    list.forEach(h => {
-      const k = h.subject?.name || 'غير محدد';
+    counted.forEach(h => {
+      const k = h.subject.name;
       bySubject[k] = bySubject[k] || { total: 0, present: 0 };
       bySubject[k].total++;
       if (h.status === 'present') bySubject[k].present++;
@@ -189,7 +193,7 @@
       <div class="ui-card att-hero">
         <div class="att-hero-rate" data-tone="${toneOf(rate)}">${pct(rate)}</div>
         <div><div class="ui-card-title">نسبة حضورك</div>
-          <div class="ui-card-meta"><span>حضرت ${present} من ${list.length} محاضرة</span></div>
+          <div class="ui-card-meta"><span>حضرت ${present} من ${counted.length} محاضرة</span></div>
           ${rate < 75 ? '<div class="att-warn-line"><i class="ri-error-warning-line"></i> أقل من الحد الأدنى المطلوب (75٪)</div>' : ''}</div>
       </div>
       <div class="hm-sec-head" style="margin-top:20px"><h2 class="hm-sec-title">حسب المادة</h2></div>
@@ -201,7 +205,7 @@
       }).join('')}</div>`;
     const rows = list.map(h => `<div class="hm-row">
         <span class="hm-ic" data-tone="${h.status === 'present' ? 'success' : 'danger'}"><i class="${h.status === 'present' ? 'ri-check-line' : 'ri-close-line'}"></i></span>
-        <div class="hm-row-body"><div class="hm-row-title">${CBS.escapeHTML(h.subject?.name || 'غير محدد')}</div><div class="hm-row-meta">${CBS.escapeHTML(dateLabel(h.date))}</div></div>
+        <div class="hm-row-body"><div class="hm-row-title">${CBS.escapeHTML(h.subject?.name || 'مقرر محذوف')}</div><div class="hm-row-meta">${CBS.escapeHTML(dateLabel(h.date))}</div></div>
         <span class="hm-row-end"><span class="hm-chip" data-tone="${h.status === 'present' ? 'success' : 'danger'}">${h.status === 'present' ? 'حاضر' : 'غائب'}</span></span>
       </div>`).join('');
     document.getElementById('historyGrid').innerHTML = summary +
@@ -222,7 +226,7 @@
       const rate = total ? Math.round(present / total * 100) : 0;
       return `<a class="hm-row" href="#" onclick="viewDetail('${CBS.escapeHTML(h._id)}');return false">
         <span class="hm-ic"><i class="ri-calendar-check-line"></i></span>
-        <div class="hm-row-body"><div class="hm-row-title">${CBS.escapeHTML(h.subject?.name || 'غير محدد')}</div>
+        <div class="hm-row-body"><div class="hm-row-title">${CBS.escapeHTML(h.subject?.name || 'مقرر محذوف')}</div>
           <div class="hm-row-meta">${CBS.escapeHTML(dateLabel(h.date))} · حضر ${present} من ${total}</div></div>
         <span class="hm-row-end"><span class="hm-chip" data-tone="${toneOf(rate)}">${pct(rate)}</span><i class="ri-arrow-left-s-line" aria-hidden="true"></i></span>
       </a>`;

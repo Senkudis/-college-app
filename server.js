@@ -450,6 +450,8 @@ async function serveHtmlWithOg(req, res, pageFile) {
     }
 
     const ogMeta = `
+  <meta name="description" content="${escapeHtmlStr(description)}">
+  <link rel="canonical" href="${escapeHtmlStr(canonicalUrl)}">
   <!-- Open Graph / WhatsApp Link Previews -->
   <meta property="og:site_name" content="جامعة النصر التقنية">
   <meta property="og:type" content="article">
@@ -472,6 +474,8 @@ async function serveHtmlWithOg(req, res, pageFile) {
   <meta name="twitter:image" content="${escapeHtmlStr(imageUrl)}">
 `;
 
+    // وصف واحد فقط: نحذف الثابت في الملف لأن المحقون مخصّص للخبر/الصورة
+    html = html.replace(/<meta\s+name=["']description["'][^>]*>\s*/i, '');
     html = html.replace(/<title>.*?<\/title>/i, `<title>${escapeHtmlStr(title)}</title>${ogMeta}`);
 
     res.setHeader('Content-Type', 'text/html; charset=UTF-8');
@@ -701,7 +705,14 @@ cron.schedule("0 0 * * *", async () => {
   }
 });
 
-// 2. إشعار تلقائي للطلاب ذوي الرسوم المتأخرة (يومياً الساعة 9 صباحاً)
+/* كل المهام بتوقيت الخرطوم: بلا timezone تتبع ساعة الخادم (UTC غالباً)
+   فتصل التنبيهات في غير وقتها. */
+const CRON_TZ = { timezone: process.env.CRON_TZ || "Africa/Khartoum" };
+
+// 2. تذكير الطلاب ذوي الرسوم المتأخرة — يفحص يومياً 9 صباحاً لكن يذكّر الطالب
+//    مرة كل 7 أيام فقط (كان التذكير يومياً بنص متطابق فيغرق صندوق الإشعارات)
+const FEE_REMINDER_TITLE = "⚠️ تذكير: رسوم دراسية مستحقة";
+const FEE_REMINDER_INTERVAL_DAYS = 7;
 cron.schedule("0 9 * * *", async () => {
   try {
     const Fee = require("./models/Fee");
@@ -709,14 +720,18 @@ cron.schedule("0 9 * * *", async () => {
     const overdueFees = await Fee.find({
       dueDate: { $lt: now },
       status: { $ne: "paid" }
-    }).populate("student", "_id name").lean();
+    }).populate("student", "_id name roles deletedAt isActive").lean();
 
     if (overdueFees.length === 0) return;
 
     // تجميع الطلاب الفريدين
     const studentMap = new Map();
     for (const fee of overdueFees) {
-      if (fee.student?._id) {
+      /* الرسوم للطلاب وحدهم (والليدر طالب). رسوم مفروضة خطأً على حساب
+         دكتور كانت تُرسل له تذكيراً يومياً "لديك رسوم متأخرة". */
+      const roles = Array.isArray(fee.student?.roles) ? fee.student.roles : [];
+      const isStudentAccount = roles.includes("student") || roles.includes("leader");
+      if (fee.student?._id && isStudentAccount && !fee.student.deletedAt && fee.student.isActive !== false) {
         const sid = fee.student._id.toString();
         if (!studentMap.has(sid)) {
           studentMap.set(sid, { student: fee.student, totalDue: 0 });
@@ -728,13 +743,22 @@ cron.schedule("0 9 * * *", async () => {
 
     const io = app.get('io');
     let notifiedCount = 0;
+    const since = new Date(now.getTime() - FEE_REMINDER_INTERVAL_DAYS * 24 * 60 * 60 * 1000);
+    const recentlyReminded = new Set((await Notification.find({
+      title: FEE_REMINDER_TITLE,
+      createdAt: { $gte: since },
+      recipients: { $in: [...studentMap.keys()] }
+    }).select("recipients").lean()).flatMap(n => (n.recipients || []).map(String)));
+    // العملة تُتداول بلا كسور: 6000 لا 6000.00
+    const fmtAmount = (n) => (Number.isInteger(n) ? n : Math.round(n * 100) / 100).toLocaleString("en-US");
 
     for (const [studentId, data] of studentMap) {
+      if (data.totalDue <= 0 || recentlyReminded.has(studentId)) continue;
       try {
         // حفظ إشعار في قاعدة البيانات
         const notif = await Notification.create({
-          title: "⚠️ تذكير: رسوم دراسية مستحقة",
-          message: `لديك رسوم دراسية متأخرة بقيمة إجمالية ${data.totalDue.toFixed(2)} ج.س. يرجى التسوية في أقرب وقت ممكن.`,
+          title: FEE_REMINDER_TITLE,
+          message: `لديك رسوم دراسية متأخرة بقيمة إجمالية ${fmtAmount(data.totalDue)} ج.س. يرجى التسوية في أقرب وقت ممكن.`,
           type: "normal",
           target: "custom",
           recipients: [studentId],
@@ -764,7 +788,7 @@ cron.schedule("0 9 * * *", async () => {
   } catch (err) {
     console.error("❌ فشل إرسال تذكيرات الرسوم:", err.message);
   }
-});
+}, CRON_TZ);
 
 // 3. إشعارات كيدي الذكية للتحفيز الأكاديمي وحماية الستريك (Duolingo Style) — يومياً الساعة 5:00 مساءً
 cron.schedule("0 17 * * *", async () => {
@@ -778,7 +802,7 @@ cron.schedule("0 17 * * *", async () => {
   } catch (err) {
     console.error("❌ فشل إرسال إشعارات كيدي الذكية:", err.message);
   }
-});
+}, CRON_TZ);
 // ===== Error Handling =====
 app.use((req, res, next) => {
   if (req.accepts('html')) {
