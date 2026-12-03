@@ -10,8 +10,8 @@ const API_BASE = _IS_CAPACITOR_NATIVE ? 'https://elnasrcsit.website' : '';
 
 const CBS = {
 
-  VERSION: '2.7.0',
-  BUILD_CODE: 38,
+  VERSION: '2.8.0',
+  BUILD_CODE: 39,
   APP_STORE_URL: 'https://apps.apple.com/app/id6827734693',
   ASSET_VERSION: '2026100603',
 
