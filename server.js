@@ -603,6 +603,8 @@ app.use("/api/ai",         require("./routes/ai.routes.js"));
 app.use("/api/admin",      require("./routes/observability.routes.js"));
 app.use("/api/moderation", require("./routes/moderation.routes.js"));
 app.use("/api/app-version", require("./routes/app-version.routes.js"));
+// الحضور ببطاقة الجامعة (تجريبي) — يرد 404 ما لم يُفعَّل NFC_ATTENDANCE_ENABLED
+app.use("/api/nfc",        require("./routes/nfc.routes.js"));
 
 // ===== API Documentation =====
 app.get("/api", (req, res) => {
