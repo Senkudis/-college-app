@@ -3,11 +3,11 @@ const mongoose = require("mongoose");
 const Attendance = require("../models/Attendance");
 const User = require("../models/User");
 const Subject = require("../models/Subject");
-const Notification = require("../models/Notification");
 const auth = require("../middleware/auth.middleware");
 const role = require("../middleware/role.middleware");
 const { verifySubjectAccess } = require("../middleware/ownership.middleware");
 const { success, fail, notFound, serverError } = require("../utils/response");
+const { notifyLowAttendance } = require("../utils/attendanceAlerts");
 
 function canAccessSubject(user, subject) {
   if (!subject) return false;
@@ -179,47 +179,7 @@ router.post("/", auth, role("dean", "doctor", "leader", "admin"), verifySubjectA
       .filter(id => !req.previouslyAbsent?.has(id));
 
     if (absentStudentIds.length > 0) {
-      const io = req.app?.get('io');
-      // نحسب نسبة الحضور لكل طالب غائب ونرسل إشعاراً إذا تجاوز الغياب 25%
-      for (const studentId of absentStudentIds) {
-        try {
-          const allRecords = await Attendance.find({ 'students.student': studentId }).lean();
-          let total = 0, present = 0;
-          for (const rec of allRecords) {
-            const entry = rec.students?.find(s => s.student && s.student.toString() === studentId);
-            total++;
-            if (entry && (entry.status === 'present' || entry.status === 'late')) present++;
-          }
-          if (total === 0) continue;
-          const rate = Math.round((present / total) * 100);
-          const absenceRate = 100 - rate;
-
-          // نرسل إشعاراً إذا تجاوز الغياب 25% (أي الحضور أقل من 75%)
-          if (rate < 75) {
-            const isWarning = rate < 60; // خطر حرج أقل من 60%
-            const notif = await Notification.create({
-              title: isWarning ? 'تحذير: نسبة غياب حرجة' : 'تنبيه: نسبة حضور منخفضة',
-              message: `نسبة حضورك الحالية هي ${rate}% (غياب ${absenceRate}%). الحد الأدنى المطلوب 75%. يرجى الالتزام بتسجيل الحضور.`,
-              type: isWarning ? 'normal' : 'normal',
-              target: 'custom',
-              recipients: [studentId],
-              createdBy: null
-            });
-            if (io) {
-              io.to(`user:${studentId}`).emit('notification:new', {
-                _id: notif._id,
-                title: notif.title,
-                message: notif.message,
-                type: notif.type,
-                createdAt: notif.createdAt
-              });
-            }
-          }
-        } catch (notifErr) {
-          // لا نفشل بسبب خطأ إشعار فردي
-          console.error('[Attendance] فشل إشعار الغياب:', notifErr.message);
-        }
-      }
+      await notifyLowAttendance(req.app?.get('io'), absentStudentIds);
     }
   } catch (err) {
     // الرد أُرسل بالفعل — نسجّل فقط ولا نحاول الرد ثانية
