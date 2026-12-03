@@ -116,6 +116,13 @@ async function enrolledStudents(subject) {
     .lean();
 }
 
+async function namesById(Model, ids) {
+  const uniq = [...new Set(ids.filter(isId))];
+  if (!uniq.length) return new Map();
+  const docs = await Model.find({ _id: { $in: uniq } }).select("name").lean();
+  return new Map(docs.map(d => [String(d._id), d.name]));
+}
+
 function isEnrolled(student, subject) {
   const b = sid(student?.batch);
   return Boolean(b) && (subject?.batches || []).some(x => sid(x) === b);
@@ -355,12 +362,13 @@ router.get("/status", auth, async (req, res) => {
 router.get("/subjects", auth, role("doctor", "dean", "admin"), async (req, res) => {
   try {
     const filter = isAdminLike(req.user) ? {} : { doctor: req.user.id };
-    const subjects = await Subject.find(filter).select("name level batches").populate("batches", "name").sort({ name: 1 }).lean();
+    const subjects = await Subject.find(filter).select("name level batches").sort({ name: 1 }).lean();
+    const batchNames = await namesById(Batch, subjects.flatMap(s => (s.batches || []).map(sid)));
     const open = await NfcSession.find({ status: "open", subject: { $in: subjects.map(s => s._id) } }).select("subject closesAt").lean();
     const openBy = new Map(open.filter(s => sessionIsLive(s)).map(s => [sid(s.subject), String(s._id)]));
     return success(res, subjects.map(s => ({
       _id: String(s._id), name: s.name, level: s.level,
-      batches: (s.batches || []).map(b => (b && b.name) || "").filter(Boolean),
+      batches: (s.batches || []).map(b => batchNames.get(sid(b))).filter(Boolean),
       openSession: openBy.get(String(s._id)) || null
     })));
   } catch (err) { return serverError(res, err, "NFC subjects"); }
@@ -762,12 +770,15 @@ router.get("/cards", auth, role("dean", "admin"), async (req, res) => {
       filter.uid = uid;
     }
     if (req.query.user && isId(req.query.user)) filter.user = req.query.user;
-    const cards = await NfcCard.find(filter).sort({ createdAt: -1 }).limit(500)
-      .populate("user", "name email studentId batch")
-      .lean();
-    const batchIds = [...new Set(cards.map(c => sid(c.user?.batch)).filter(Boolean))];
-    const batchNames = new Map((await Batch.find({ _id: { $in: batchIds } }).select("name").lean()).map(b => [String(b._id), b.name]));
-    for (const c of cards) if (c.user && c.user.batch) c.user.batch = { name: batchNames.get(sid(c.user.batch)) || null };
+    const cards = await NfcCard.find(filter).sort({ createdAt: -1 }).limit(500).lean();
+    // ربط صريح بدل populate: يعمل بالطريقة نفسها في الإنتاج والاختبارات
+    const userIds = [...new Set(cards.map(c => sid(c.user)).filter(Boolean))];
+    const users = new Map((await User.find({ _id: { $in: userIds } }).select("name email studentId batch").lean()).map(u => [String(u._id), u]));
+    const batchNames = await namesById(Batch, [...users.values()].map(u => sid(u.batch)));
+    for (const c of cards) {
+      const u = users.get(sid(c.user));
+      if (u) c.user = { ...u, batch: u.batch ? { name: batchNames.get(sid(u.batch)) || null } : null };
+    }
     let list = cards.map(cardView);
     const q = String(req.query.q || "").trim().toLowerCase();
     if (q) list = list.filter(c => [c.uid, c.user.name, c.user.email, c.user.studentId, c.studentNumber].some(v => v && String(v).toLowerCase().includes(q)));
@@ -924,8 +935,9 @@ router.get("/audit", auth, role("dean", "admin"), async (req, res) => {
     const filter = {};
     if (req.query.entity) filter.entity = String(req.query.entity);
     if (req.query.entityId) filter.entityId = String(req.query.entityId);
-    const items = await NfcAudit.find(filter).sort({ createdAt: -1 }).limit(200).populate("actor", "name").lean();
-    return success(res, items.map(a => ({ at: a.createdAt, actor: a.actor?.name || null, action: a.action, entity: a.entity, entityId: a.entityId, meta: a.meta })));
+    const items = await NfcAudit.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+    const actors = await namesById(User, items.map(a => sid(a.actor)));
+    return success(res, items.map(a => ({ at: a.createdAt, actor: actors.get(sid(a.actor)) || null, action: a.action, entity: a.entity, entityId: a.entityId, meta: a.meta })));
   } catch (err) { return serverError(res, err, "NFC audit"); }
 });
 

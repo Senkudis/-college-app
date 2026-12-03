@@ -159,6 +159,18 @@ test.describe("Cards administration", () => {
     assert.strictEqual(s4.studentId, "2024-CS-004", "import fills a missing university ID");
   });
 
+  test("card list carries student name, university ID and batch name", async () => {
+    const r = await api("/api/nfc/cards?q=2024-CS-004", { token: U.dean });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.data.data.length, 1);
+    const c = r.data.data[0];
+    assert.strictEqual(c.user.name, "Student s4");
+    assert.strictEqual(c.user.studentId, "2024-CS-004");
+    assert.strictEqual(c.user.batch, "دفعة أ");
+    const subj = await api("/api/nfc/subjects", { token: U.doc1 });
+    assert.deepStrictEqual(subj.data.data.map(x => x.batches), [["دفعة أ"]]);
+  });
+
   test("a student with an active card cannot get a second one; suspend works and is audited", async () => {
     let r = await post("/api/nfc/cards/issue", U.dean, { uid: "A1A2A3A4", email: "s1.nfc@college.edu" });
     assert.strictEqual(r.status, 400);
