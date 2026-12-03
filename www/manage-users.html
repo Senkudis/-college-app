@@ -168,6 +168,10 @@
           <label for="userEmail">البريد الإلكتروني</label>
           <input type="email" id="userEmail" required placeholder="example@email.com">
         </div>
+        <div class="form-group" id="studentIdGroup">
+          <label for="userStudentId">الرقم الجامعي <span style="color:var(--text-muted);font-weight:400">(اختياري)</span></label>
+          <input type="text" id="userStudentId" placeholder="مثال: 2024-CS-015" maxlength="30" dir="ltr" autocapitalize="characters" autocorrect="off" spellcheck="false">
+        </div>
         <div class="form-group">
           <label for="userPass">كلمة المرور</label>
           <input type="password" id="userPass" placeholder="أدخل كلمة المرور" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr">
@@ -377,6 +381,7 @@
     document.getElementById('editUserId').value = id;
     document.getElementById('userName').value = name;
     document.getElementById('userEmail').value = email;
+    document.getElementById('userStudentId').value = findUser(id)?.studentId || '';
     document.getElementById('userRole').value = role;
     document.getElementById('userBatch').value = batch || '';
     
@@ -428,6 +433,7 @@
         <div><i class="ri-mail-line"></i> <span dir="ltr">${esc(u.email || '-')}</span></div>
         ${u.phone ? `<div><i class="ri-phone-line"></i> <a href="tel:${esc(u.phone)}" dir="ltr">${esc(u.phone)}</a></div>` : ''}
         <div><i class="ri-shield-user-line"></i> ${roleLabels[role] || esc(role)}${batchName ? ' · ' + esc(batchName) : ''}</div>
+        ${u.studentId ? `<div><i class="ri-hashtag"></i> الرقم الجامعي: <span dir="ltr">${esc(u.studentId)}</span></div>` : ''}
         <div><i class="ri-toggle-line"></i> الحالة: <b style="color:${inactive ? 'var(--danger)' : 'var(--success)'}">${inactive ? 'موقوف' : 'نشط'}</b></div>
         <div id="udLastLogin"><i class="ri-time-line"></i> آخر دخول: …</div>
       </div>
@@ -516,6 +522,12 @@
     if (pass && pass.trim().length < 6) { CBS.toast('كلمة المرور يجب أن تكون 6 أحرف على الأقل', '', 'error'); return; }
 
     const body = { name, email, roles: [role] };
+    const studentId = document.getElementById('userStudentId').value.trim().toUpperCase();
+    if (studentId && !/^[A-Z0-9][A-Z0-9\-\/]{1,29}$/.test(studentId)) {
+      CBS.toast('الرقم الجامعي يقبل الحروف الإنجليزية والأرقام و- و/ فقط', '', 'error'); return;
+    }
+    // عند التعديل نرسله دائماً (الفارغ يحذفه)؛ عند الإنشاء يُضبط بطلب ثانٍ بعد الإنشاء
+    if (id) body.studentId = studentId;
     
     if (role === 'doctor') {
       const selectedBatches = Array.from(document.querySelectorAll('input[name="doctorBatches"]:checked')).map(cb => cb.value);
@@ -537,6 +549,17 @@
         ? await CBS.apiPost('/api/users/' + id, body, 'PUT')
         : await CBS.apiPost('/api/auth/register', { ...body, password: pass });
       
+      if (res.ok && !id && studentId) {
+        const created = await res.clone().json().catch(() => ({}));
+        const newId = created?.data?.user?._id || created?.user?._id;
+        if (newId) {
+          const r2 = await CBS.apiPost('/api/users/' + newId, { studentId }, 'PUT');
+          if (!r2.ok) {
+            const e2 = await r2.json().catch(() => ({}));
+            CBS.toast('أُنشئ المستخدم لكن لم يُحفظ الرقم الجامعي', e2.message || '', 'warning');
+          }
+        }
+      }
       if (res.ok) {
         CBS.toast(
           id ? (pass ? 'تم تحديث المستخدم وتغيير كلمة المرور' : 'تم تحديث المستخدم') : 'تم إضافة المستخدم',

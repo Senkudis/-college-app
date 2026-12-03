@@ -436,6 +436,22 @@ router.put("/:id", authMiddleware, roleMiddleware("dean", "admin"), async (req, 
     if (req.body.batch !== undefined) updateData.batch = req.body.batch || null;
     if (req.body.batches !== undefined) updateData.batches = Array.isArray(req.body.batches) ? req.body.batches : [];
 
+    /* الرقم الجامعي اختياري: نص فارغ يحذفه، وغير ذلك يُوحَّد ويُتحقق من تفرّده. */
+    let unsetStudentId = false;
+    if (req.body.studentId !== undefined) {
+      const sid = String(req.body.studentId ?? "").trim().toUpperCase();
+      if (!sid) {
+        unsetStudentId = true;
+      } else {
+        if (!/^[A-Z0-9][A-Z0-9\-\/]{1,29}$/.test(sid)) {
+          return fail(res, "الرقم الجامعي يقبل الحروف الإنجليزية والأرقام و- و/ فقط (حتى 30 حرفاً)");
+        }
+        const taken = await User.findOne({ studentId: sid, _id: { $ne: req.params.id } }).select("_id").lean();
+        if (taken) return fail(res, "الرقم الجامعي مسجل لطالب آخر");
+        updateData.studentId = sid;
+      }
+    }
+
     /* طالب/ليدر بلا دفعة يرى منصة فارغة (تقويم، مواد، رسوم "غير محدد").
        التعديل كان يسمح بإفراغ الدفعة — هذا مصدر الطلاب "غير المحددين". */
     const finalRoles = updateData.roles || user.roles || [];
@@ -471,7 +487,7 @@ router.put("/:id", authMiddleware, roleMiddleware("dean", "admin"), async (req, 
     // تنفيذ التحديث
     const updatedUser = await User.findByIdAndUpdate(
       req.params.id,
-      { $set: updateData },
+      unsetStudentId ? { $set: updateData, $unset: { studentId: 1 } } : { $set: updateData },
       { returnDocument: 'after', runValidators: true }
     ).select("-password -resetPasswordCode");
 

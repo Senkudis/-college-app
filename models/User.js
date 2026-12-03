@@ -132,6 +132,16 @@ const userSchema = new mongoose.Schema({
     ref: "Batch"
   }],
 
+  /* الرقم الجامعي — اختياري. كانت بطاقة الهوية تعرض user.studentId والحقل
+     غير معرّف في المخطط فلا يُحفظ أبداً. يُستخدم أيضاً لربط بطاقات NFC
+     بالطلاب عند الاستيراد. بلا قيمة افتراضية: الحسابات القديمة لا تتغير. */
+  studentId: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    maxlength: 30
+  },
+
   // FCM Tokens للإشعارات (تطبيق أندرويد الأصلي)
   fcmTokens: [{
     type: String
@@ -490,5 +500,7 @@ userSchema.statics.cleanupExpiredCodes = async function() {
 
 userSchema.index({ roles: 1, isActive: 1 });
 userSchema.index({ batch: 1 });
+// فريد لمن لديه رقم فقط — الحسابات بلا رقم جامعي (الأغلبية) لا تتعارض
+userSchema.index({ studentId: 1 }, { unique: true, partialFilterExpression: { studentId: { $type: "string" } } });
 
 module.exports = mongoose.model("User", userSchema);
