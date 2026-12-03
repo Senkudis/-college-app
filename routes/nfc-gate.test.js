@@ -1,0 +1,280 @@
+/**
+ * nfc-gate.test.js — البوابة والقارئات الثابتة (المرحلة الثانية، تجريبية).
+ * مفتاح القارئ (يظهر مرة واحدة، يُخزَّن هاشه، التدوير يبطل القديم)، قرار
+ * السماح والرفض لكل حالة بطاقة، الأدوار وساعات العمل، قائمة السماح دون اتصال
+ * و etag، رفع الأحداث دون اتصال دون تكرار، وضع الهاتف كبوابة، الصلاحيات،
+ * والمفتاح المطفأ يرد 404.
+ */
+const test = require("node:test");
+const assert = require("node:assert");
+const mongoose = require("mongoose");
+const crypto = require("crypto");
+const { resetDB, startServer, stopServer, seedUser, getStore } = require("./test-helper");
+const gate = require("../utils/nfcGate");
+
+process.env.NFC_ATTENDANCE_ENABLED = "true";
+
+let baseUrl;
+const batchA = "6688f444e444444444444451";
+const U = {};
+const UID = { s1: "04A1B2C3", s2: "0BADBEEF", lost: "11223344", exp: "55667788", doc: "99AABBCC" };
+
+async function api(path, { method = "GET", token, body, readerKey } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (readerKey) headers["X-Reader-Key"] = readerKey;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const r = await fetch(`${baseUrl}${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const text = await r.text();
+  let data = {};
+  try { data = JSON.parse(text); } catch { /* ignore */ }
+  return { status: r.status, data, text };
+}
+const post = (path, token, body) => api(path, { method: "POST", token, body: body || {} });
+const check = (key, body) => api("/api/nfc/gate/check", { method: "POST", readerKey: key, body });
+const settle = () => new Promise(r => setTimeout(r, 30)); // الحدث يُكتب بعد الرد
+
+/** نافذة ساعات لا تشمل الوقت الحالي بتوقيت الكلية */
+function closedHours() {
+  const h = parseInt(gate.localClock().hhmm.slice(0, 2), 10);
+  const pad = (n) => String((n + 24) % 24).padStart(2, "0") + ":00";
+  return { from: pad(h + 2), to: pad(h + 3), days: [] };
+}
+
+test.before(async () => {
+  const server = await startServer();
+  baseUrl = `http://localhost:${server.port}`;
+  resetDB();
+  await mongoose.model("Batch").create({ _id: batchA, name: "دفعة البوابة", code: "GATE", status: "active" });
+  const dean = await seedUser("Dean G", "dean.gate@college.edu", "password123", "dean");
+  const doc = await seedUser("Doctor G", "doc.gate@college.edu", "password123", "doctor", { batches: [batchA] });
+  U.dean = dean.token; U.doc = doc.token; U.docId = String(doc.user._id);
+  for (const k of ["s1", "s2", "lost", "exp"]) {
+    const s = await seedUser(`Student ${k}`, `${k}.gate@college.edu`, "123456", "student", { batch: batchA });
+    U[k] = s.token; U[k + "Id"] = String(s.user._id);
+  }
+  const NfcCard = mongoose.model("NfcCard");
+  await NfcCard.create({ uid: UID.s1, user: U.s1Id, status: "active" });
+  await NfcCard.create({ uid: UID.s2, user: U.s2Id, status: "active" });
+  await NfcCard.create({ uid: UID.lost, user: U.lostId, status: "lost" });
+  await NfcCard.create({ uid: UID.exp, user: U.expId, status: "active", expiresAt: new Date("2020-01-01") });
+  await NfcCard.create({ uid: UID.doc, user: U.docId, status: "active" }); // بطاقة لحساب دكتور (لاختبار الأدوار)
+});
+test.after(async () => { await stopServer(); });
+
+test.describe("NFC gate utils", () => {
+  test("reader key round-trips and only the hash is comparable", () => {
+    const secret = gate.newReaderSecret();
+    const id = "6688f444e444444444444499";
+    const parsed = gate.parseReaderKey(gate.buildReaderKey(id, secret));
+    assert.deepStrictEqual(parsed, { readerId: id, secret });
+    const { keyHash } = gate.readerKeyFields(secret);
+    assert.ok(gate.secretMatches(secret, keyHash));
+    assert.ok(!gate.secretMatches(secret.slice(0, -1) + (secret.endsWith("A") ? "B" : "A"), keyHash));
+    assert.strictEqual(gate.parseReaderKey("NR1.bad.key"), null);
+    assert.strictEqual(gate.parseReaderKey(""), null);
+  });
+
+  test("hours: day filter, normal and overnight windows", () => {
+    const d = new Date("2026-12-06T10:30:00Z"); // الأحد 12:30 بتوقيت الخرطوم (UTC+2)
+    process.env.CRON_TZ = "Africa/Khartoum";
+    assert.ok(gate.withinHours(null, d));
+    assert.ok(gate.withinHours({ from: "07:00", to: "18:00", days: [] }, d));
+    assert.ok(!gate.withinHours({ from: "13:00", to: "18:00", days: [] }, d));
+    assert.ok(!gate.withinHours({ from: null, to: null, days: [5, 6] }, d));
+    assert.ok(gate.withinHours({ from: "22:00", to: "13:00", days: [] }, d), "overnight window");
+    assert.ok(!gate.validHours({ from: "7:00", to: "18:00" }));
+    assert.ok(!gate.validHours({ from: "07:00", to: null }));
+  });
+});
+
+test.describe("Readers administration", () => {
+  test("only dean/admin manage readers", async () => {
+    const r = await post("/api/nfc/readers", U.doc, { name: "باب" });
+    assert.strictEqual(r.status, 403);
+    const s = await post("/api/nfc/readers", U.s1, { name: "باب" });
+    assert.strictEqual(s.status, 403);
+  });
+
+  test("create returns the key once and stores only its hash", async () => {
+    const r = await post("/api/nfc/readers", U.dean, { name: "البوابة الرئيسية", location: "المدخل الشمالي", direction: "both" });
+    assert.strictEqual(r.status, 201, r.text);
+    U.key = r.data.data.key;
+    U.readerId = r.data.data.reader._id;
+    assert.match(U.key, /^NR1\.[a-f0-9]{24}\.[A-Za-z0-9_-]{43}$/);
+    const stored = getStore("NfcReader").find(x => String(x._id) === U.readerId);
+    assert.ok(stored.keyHash && !JSON.stringify(stored).includes(U.key.split(".")[2]), "secret never stored in clear");
+    const list = await api("/api/nfc/readers", { token: U.dean });
+    assert.strictEqual(list.data.data.length, 1);
+    assert.ok(!("keyHash" in list.data.data[0]) && !("salt" in list.data.data[0]));
+    const bad = await post("/api/nfc/readers", U.dean, { name: "" });
+    assert.strictEqual(bad.status, 400);
+  });
+
+  test("device endpoints reject missing or wrong keys", async () => {
+    assert.strictEqual((await check(undefined, { uid: UID.s1 })).status, 401);
+    const wrong = U.key.slice(0, -2) + (U.key.endsWith("AA") ? "BB" : "AA");
+    assert.strictEqual((await check(wrong, { uid: UID.s1 })).status, 401);
+  });
+});
+
+test.describe("Gate decisions", () => {
+  test("active card is allowed with a first-name greeting and the event is logged", async () => {
+    const r = await check(U.key, { uid: "04:a1:b2:c3", direction: "in" });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.strictEqual(r.data.decision, "allow");
+    assert.strictEqual(r.data.open, true);
+    assert.strictEqual(r.data.led, "green");
+    assert.strictEqual(r.data.message, "أهلاً Student");
+    await settle();
+    const ev = getStore("NfcGateEvent");
+    assert.strictEqual(ev.length, 1);
+    assert.strictEqual(ev[0].decision, "allow");
+    assert.strictEqual(ev[0].uid, null, "full UID kept only for unknown cards");
+    assert.strictEqual(ev[0].uidSuffix, "B2C3");
+  });
+
+  test("unknown, lost, expired and malformed cards are denied with reasons; lost raises an alert", async () => {
+    const cases = [["DEADBEEF", "unknown_card"], [UID.lost, "lost"], [UID.exp, "expired"], ["xyz", "bad_uid"]];
+    for (const [uid, reason] of cases) {
+      const r = await check(U.key, { uid });
+      assert.strictEqual(r.data.decision, "deny", uid);
+      assert.strictEqual(r.data.reason, reason, uid);
+      assert.strictEqual(r.data.led, "red");
+    }
+    await settle();
+    const ev = getStore("NfcGateEvent");
+    const unknown = ev.find(e => e.reason === "unknown_card");
+    assert.strictEqual(unknown.uid, "DEADBEEF", "unknown card keeps UID so the dean can register it");
+    assert.ok(ev.find(e => e.reason === "lost").flags.includes("alert"));
+  });
+
+  test("roles and hours restrict the reader; a disabled reader denies everything", async () => {
+    let r = await check(U.key, { uid: UID.doc });
+    assert.strictEqual(r.data.reason, "role_not_allowed", "default roles are student + leader");
+
+    await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { allowedRoles: ["student", "doctor"] } });
+    r = await check(U.key, { uid: UID.doc });
+    assert.strictEqual(r.data.decision, "allow");
+    await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { allowedRoles: ["student", "leader"] } });
+
+    await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { hours: closedHours() } });
+    r = await check(U.key, { uid: UID.s1 });
+    assert.strictEqual(r.data.reason, "outside_hours");
+    await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { hours: null } });
+
+    await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { active: false } });
+    r = await check(U.key, { uid: UID.s1 });
+    assert.strictEqual(r.data.reason, "reader_disabled");
+    await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { active: true } });
+  });
+
+  test("suspending a card from the admin takes effect at the gate immediately (cache cleared)", async () => {
+    let r = await check(U.key, { uid: UID.s2 });
+    assert.strictEqual(r.data.decision, "allow");
+    const card = getStore("NfcCard").find(c => c.uid === UID.s2);
+    const s = await post(`/api/nfc/cards/${card._id}/status`, U.dean, { status: "suspended" });
+    assert.strictEqual(s.status, 200, s.text);
+    r = await check(U.key, { uid: UID.s2 });
+    assert.strictEqual(r.data.reason, "suspended");
+    await post(`/api/nfc/cards/${card._id}/status`, U.dean, { status: "active" });
+  });
+
+  test("a one-direction reader forces its direction", async () => {
+    await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { direction: "out" } });
+    await check(U.key, { uid: UID.s1, direction: "in" });
+    await settle();
+    const ev = getStore("NfcGateEvent");
+    assert.strictEqual(ev[ev.length - 1].direction, "out");
+    await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { direction: "both" } });
+  });
+});
+
+test.describe("Offline mode", () => {
+  test("allowlist holds salted hashes of allowed cards only, and etag avoids resending", async () => {
+    const r = await api("/api/nfc/gate/allowlist", { readerKey: U.key });
+    assert.strictEqual(r.status, 200, r.text);
+    const { salt, entries, etag } = r.data;
+    const h = (uid) => crypto.createHmac("sha256", salt).update(uid).digest("hex").slice(0, 16);
+    assert.ok(entries.includes(h(UID.s1)));
+    assert.ok(entries.includes(h(UID.s2)));
+    assert.ok(!entries.includes(h(UID.lost)), "lost card excluded");
+    assert.ok(!entries.includes(h(UID.exp)), "expired card excluded");
+    assert.ok(!entries.includes(h(UID.doc)), "doctor not in allowed roles");
+    assert.ok(!JSON.stringify(r.data).includes(UID.s1), "no raw UIDs leave the server");
+    const again = await api(`/api/nfc/gate/allowlist?etag=${etag}`, { readerKey: U.key });
+    assert.strictEqual(again.data.unchanged, true);
+  });
+
+  test("offline events are recorded once, flagged, and mismatches marked", async () => {
+    const at = Math.floor(Date.now() / 1000) - 120;
+    const events = [
+      { client_event_id: "ev-000001", uid: UID.s1, decision: "allow", at, direction: "in" },
+      { client_event_id: "ev-000002", uid: UID.lost, decision: "allow", at },     // القارئ سمح ببطاقة مفقودة قبل تحديث قائمته
+      { client_event_id: "bad id!", uid: UID.s1, decision: "allow", at },
+      { client_event_id: "ev-000003", uid: UID.s1, decision: "allow", at: at + 999999 } // وقت مستقبلي
+    ];
+    let r = await api("/api/nfc/gate/events", { method: "POST", readerKey: U.key, body: { events } });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.deepStrictEqual(r.data.results.map(x => x.status), ["recorded", "recorded", "invalid", "recorded"]);
+    r = await api("/api/nfc/gate/events", { method: "POST", readerKey: U.key, body: { events: events.slice(0, 2) } });
+    assert.deepStrictEqual(r.data.results.map(x => x.status), ["duplicate", "duplicate"]);
+
+    const off = getStore("NfcGateEvent").filter(e => e.method === "offline");
+    assert.strictEqual(off.length, 3);
+    const lost = off.find(e => e.reason === "lost");
+    assert.strictEqual(lost.decision, "allow", "logs what actually happened at the door");
+    assert.ok(lost.flags.includes("offline_mismatch"));
+    assert.ok(off.some(e => e.flags.includes("bad_client_time")));
+  });
+});
+
+test.describe("Kiosk, log and summary", () => {
+  test("dean can run a phone as the gate; others cannot", async () => {
+    let r = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.dean, { uid: UID.s1, direction: "in" });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.strictEqual(r.data.data.decision, "allow");
+    assert.strictEqual(r.data.data.person.name, "Student s1");
+    r = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.dean, { uid: "CAFEBABE" });
+    assert.strictEqual(r.data.data.uid, "CAFEBABE");
+    r = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.doc, { uid: UID.s1 });
+    assert.strictEqual(r.status, 403);
+  });
+
+  test("events list carries names and reader; summary counts inside and alerts", async () => {
+    const r = await api("/api/nfc/gate/events?limit=5", { token: U.dean });
+    assert.strictEqual(r.status, 200);
+    assert.ok(r.data.data.length <= 5);
+    const named = r.data.data.find(e => e.person);
+    assert.ok(named.reader.name === "البوابة الرئيسية");
+    const denied = await api("/api/nfc/gate/events?decision=deny", { token: U.dean });
+    assert.ok(denied.data.data.every(e => e.decision === "deny"));
+
+    const s = await api("/api/nfc/gate/summary", { token: U.dean });
+    assert.strictEqual(s.status, 200, s.text);
+    assert.ok(s.data.data.allow >= 3);
+    assert.ok(s.data.data.deny >= 4);
+    assert.ok(s.data.data.inside >= 1);
+    assert.ok(s.data.data.alerts.some(a => a.reason === "lost"));
+    assert.strictEqual(s.data.data.retentionDays, 90);
+    assert.strictEqual((await api("/api/nfc/gate/summary", { token: U.s1 })).status, 403);
+  });
+
+  test("rotating the key revokes the old one", async () => {
+    const r = await post(`/api/nfc/readers/${U.readerId}/rotate-key`, U.dean);
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual((await check(U.key, { uid: UID.s1 })).status, 401);
+    U.key = r.data.data.key;
+    assert.strictEqual((await check(U.key, { uid: UID.s1 })).data.decision, "allow");
+  });
+
+  test("feature flag off hides the gate endpoints", async () => {
+    process.env.NFC_ATTENDANCE_ENABLED = "false";
+    try {
+      assert.strictEqual((await check(U.key, { uid: UID.s1 })).status, 404);
+      assert.strictEqual((await api("/api/nfc/readers", { token: U.dean })).status, 404);
+    } finally {
+      process.env.NFC_ATTENDANCE_ENABLED = "true";
+    }
+  });
+});

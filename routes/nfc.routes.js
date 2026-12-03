@@ -20,6 +20,7 @@ const { success, fail, notFound, serverError } = require("../utils/response");
 const { enrolledStudentFilter } = require("../utils/studentCount");
 const { notifyLowAttendance } = require("../utils/attendanceAlerts");
 const nfc = require("../utils/nfc");
+const gate = require("../utils/nfcGate");
 
 const User = require("../models/User");
 const Subject = require("../models/Subject");
@@ -62,6 +63,12 @@ router.use(async (req, res, next) => {
     if (await nfc.isNfcEnabled()) return next();
   } catch { /* نعامله كمطفأ */ }
   return notFound(res);
+});
+
+/* ───────────── أي تغيير على البطاقات يمسح ذاكرة البوابة المؤقتة ───────────── */
+router.use(["/cards", "/me/card"], (req, res, next) => {
+  if (req.method !== "GET") res.on("finish", () => { if (res.statusCode < 400) gate.clearCardCache(); });
+  next();
 });
 
 /* ───────────── حدود الطلبات (لكل مستخدم بعد المصادقة) ───────────── */
@@ -940,6 +947,9 @@ router.get("/audit", auth, role("dean", "admin"), async (req, res) => {
     return success(res, items.map(a => ({ at: a.createdAt, actor: actors.get(sid(a.actor)) || null, action: a.action, entity: a.entity, entityId: a.entityId, meta: a.meta })));
   } catch (err) { return serverError(res, err, "NFC audit"); }
 });
+
+/* ───────────── البوابة والقارئات الثابتة (المرحلة الثانية) ───────────── */
+router.use(require("./nfc-gate.routes.js"));
 
 router._internals = { processTap, buildRoster, REASON_AR };
 module.exports = router;
