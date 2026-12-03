@@ -1,5 +1,5 @@
 // Service Worker for CBS College LMS — v2.7.0 (Offline + Speed Boost)
-const CACHE_VERSION = 'cbs-v2.7.0.8';
+const CACHE_VERSION = 'cbs-v2.7.0.9';
 const STATIC_CACHE  = CACHE_VERSION + '-static';
 const API_CACHE     = CACHE_VERSION + '-api';
 const FILES_CACHE   = 'cbs-offline-files'; // الثبات للحفاظ على الملفات المحملة يدوياً
@@ -32,6 +32,8 @@ const STATIC_ASSETS = [
   '/manage-subjects.html',
   '/manage-lectures.html',
   '/manage-attendance.html',
+  '/nfc-attendance.html',   // الحضور بالبطاقة يعمل دون اتصال (طابور المسح في IndexedDB)
+  '/nfc-checkin.html',
   '/manage-notifications.html',
   '/manage-submissions.html',
   '/creator-studio.html',
@@ -53,6 +55,7 @@ const STATIC_ASSETS = [
   '/css/auth.css',
   '/js/shared.js',
   '/js/app.js',
+  '/js/nfc-reader.js',
   '/js/home.js',            // مكوّنات الصفحات الرئيسية
   '/js/file-viewer.js',     // عارض الملفات: يلزم لفتح المحاضرات المحفوظة بلا نت
   '/vendor/office/jszip.min.js',
