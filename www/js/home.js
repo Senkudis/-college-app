@@ -156,9 +156,30 @@
       if (groups) Home._groups = groups;
       document.getElementById('hmActions').innerHTML = Home._quick.map(Home._tile).join('') +
         `<button type="button" class="hm-qa" onclick="CBSHome.openSheet()" aria-haspopup="dialog"><span class="hm-qa-ic"><i class="ri-apps-2-line"></i></span><span>المزيد</span></button>`;
-      document.getElementById('hmSheetBody').innerHTML = Home._groups.map(([title, tools]) =>
+      const sheetGroups = Home._nfcGroup ? [...Home._groups, Home._nfcGroup] : Home._groups;
+      document.getElementById('hmSheetBody').innerHTML = sheetGroups.map(([title, tools]) =>
         `<div class="hm-sheet-group"><h3>${esc(title)}</h3><div class="hm-actions">${tools.map(Home._tile).join('')}</div></div>`
       ).join('');
+      Home._loadNfc();
+    },
+
+    /* الحضور بالبطاقة (تجريبي): أدواته تظهر في «المزيد» فقط حين تكون الميزة
+       مفعّلة على الخادم، وحسب الدور. */
+    _nfcGroup: null, _nfcChecked: false,
+    async _loadNfc() {
+      if (Home._nfcChecked || typeof CBS.nfcEnabled !== 'function') return;
+      Home._nfcChecked = true;
+      if (!(await CBS.nfcEnabled())) return;
+      const roles = CBS.getUser().roles || [];
+      const has = (...r) => r.some(x => roles.includes(x));
+      const T = (href, icon, label) => ({ href, icon, label });
+      const tools = [];
+      if (has('doctor', 'dean', 'admin')) tools.push(T('/nfc-attendance.html', 'ri-rfid-line', 'الحضور بالبطاقة'));
+      if (has('dean', 'admin')) tools.push(T('/nfc-cards.html', 'ri-id-card-line', 'بطاقات الطلاب'));
+      if (has('student', 'leader')) tools.push(T('/nfc-checkin.html', 'ri-qr-scan-2-line', 'تسجيل حضوري'));
+      if (!tools.length) return;
+      Home._nfcGroup = ['الحضور بالبطاقة — تجريبي', tools];
+      Home.actions();
     },
 
     _returnFocus: null,

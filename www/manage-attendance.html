@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>إدارة الحضور | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026112501">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026112501">
-  <link rel="stylesheet" href="/css/ui.css?v=2026112501">
+  <link rel="stylesheet" href="/css/style.css?v=2026120301">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120301">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120301">
   <style>
     .setup-card {
       background: var(--bg-card);
@@ -132,6 +132,7 @@
       </div>
     </div>
   <div class="ui-toolbar" style="justify-content:flex-end">
+    <a href="/nfc-attendance.html" class="ui-act" id="nfcLink" hidden><i class="ri-rfid-line"></i> الحضور بالبطاقة</a>
     <a href="/attendance-history.html" class="ui-act"><i class="ri-history-line"></i> سجل الحضور</a>
   </div>
 
@@ -171,11 +172,15 @@
   جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026112501"></script>
-<script src="/js/app.js?v=2026112501"></script>
-<script src="/js/socket-client.js?v=2026112501" defer></script>
+<script src="/js/shared.js?v=2026120301"></script>
+<script src="/js/app.js?v=2026120301"></script>
+<script src="/js/socket-client.js?v=2026120301" defer></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'doctor', 'leader', 'admin'] });
+  // رابط الحضور بالبطاقة (تجريبي) — يظهر فقط إن كانت الميزة مفعّلة ولغير الليدر
+  if (!(CBS.getUser().roles || []).every(r => r === 'leader' || r === 'student')) {
+    CBS.nfcEnabled().then(on => { if (on) document.getElementById('nfcLink').hidden = false; });
+  }
 
   document.getElementById('attDate').valueAsDate = new Date();
 

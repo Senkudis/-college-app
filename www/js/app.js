@@ -4387,6 +4387,27 @@ CBS.vibrate = function(ms = 30) {
    قارئ يفشل في مسحها. الآن نستخدم مكتبة qrcode-generator (MIT) المضمّنة
    محلياً في /vendor/qrcode.min.js  ترميز حقيقي مع تصحيح أخطاء ودعم UTF-8
    (ضروري للأسماء العربية). */
+/* ميزة الحضور بالبطاقة (تجريبية): هل هي مفعّلة على الخادم؟
+   طلب مباشر لا يمر بذاكرة apiGet المؤقتة — تلك تعيد آخر رد ناجح حتى بعد 404
+   فتبقى روابط الميزة ظاهرة بعد إطفائها. النتيجة تُحفظ 5 دقائق في الجلسة. */
+CBS.nfcEnabled = async function({ fresh = false } = {}) {
+  const KEY = 'cbs_nfc_enabled';
+  if (!fresh) {
+    try { const c = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (c && Date.now() - c.at < 5 * 60 * 1000) return c.on; } catch (e) { /* ignore */ }
+  }
+  if (!CBS.getToken || !CBS.getToken()) return false;
+  let on = false;
+  try {
+    let r = await CBS._fetchWithTimeout(API_BASE + '/api/nfc/status', { headers: CBS._getHeaders() });
+    if (r.status === 401) r = await CBS.apiGet('/api/nfc/status');
+    on = Boolean(r && r.ok);
+  } catch (e) {
+    return !navigator.onLine; // دون اتصال: لا نخفي صفحة قد تعمل دون اتصال
+  }
+  try { sessionStorage.setItem(KEY, JSON.stringify({ on, at: Date.now() })); } catch (e) { /* ignore */ }
+  return on;
+};
+
 CBS.renderQRCode = function(canvasOrId, text, options = {}) {
   const canvas = typeof canvasOrId === 'string' ? document.getElementById(canvasOrId) : canvasOrId;
   if (!canvas) return false;

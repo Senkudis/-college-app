@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>سجل الحضور | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026112501">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026112501">
-  <link rel="stylesheet" href="/css/ui.css?v=2026112501">
+  <link rel="stylesheet" href="/css/style.css?v=2026120301">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120301">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120301">
   <!-- يُنتج ملف xlsx حقيقياً؛ بدونه يتراجع التصدير إلى CSV -->
   <script src="/vendor/xlsx.full.min.js"></script>
   <style>
@@ -101,6 +101,7 @@
         <p>عرض تفاصيل حضور وانصراف الطلاب</p>
       </div>
     </div>
+  <a href="/nfc-checkin.html" class="ui-act" id="nfcCheckinLink" hidden style="width:100%;justify-content:center;margin-bottom:12px"><i class="ri-qr-scan-2-line"></i> تسجيل حضوري الآن (QR)</a>
   <div class="page-header">
     <div class="page-header-left">
       <div class="page-icon"><i class="ri-calendar-check-line"></i></div>
@@ -143,11 +144,15 @@
   جميع الحقوق محفوظة &copy; <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026112501"></script>
-<script src="/js/app.js?v=2026112501"></script>
-<script src="/js/socket-client.js?v=2026112501" defer></script>
+<script src="/js/shared.js?v=2026120301"></script>
+<script src="/js/app.js?v=2026120301"></script>
+<script src="/js/socket-client.js?v=2026120301" defer></script>
 <script>
   CBS.init();
+  // الحضور بالـQR (تجريبي) — للطالب والليدر فقط، حين تكون الميزة مفعّلة
+  if ((CBS.getUser().roles || []).some(r => r === 'student' || r === 'leader')) {
+    CBS.nfcEnabled().then(on => { if (on) document.getElementById('nfcCheckinLink').hidden = false; });
+  }
   const user = CBS.getUser();
   const userRole = CBS.getPrimaryRole(user);
   if (userRole === 'admin') {

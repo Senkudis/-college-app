@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <script>if(localStorage.getItem('darkMode')==='true' || (!localStorage.getItem('darkMode') && window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.setAttribute('data-theme', 'dark');}</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>الحضور بالبطاقة | كلية النصر التقنية</title>
+  <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css?v=2026120301">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120301">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120301">
+  <style>
+    .nfc-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
+    .nfc-field { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+    .nfc-field > span { font-size:.82rem; font-weight:700; color:var(--text-muted); }
+    .nfc-field select { min-height:46px; border-radius:12px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-main); padding:0 12px; font-family:inherit; font-size:.95rem; }
+    .nfc-check { display:flex; align-items:center; gap:10px; font-size:.9rem; color:var(--text-main); margin:4px 0 16px; cursor:pointer; }
+    .nfc-check input { width:20px; height:20px; accent-color:var(--primary); }
+
+    .nfc-head { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+    .nfc-head h3 { margin:0; font-size:1.05rem; color:var(--text-main); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .nfc-head small { display:block; font-size:.78rem; color:var(--text-muted); font-weight:600; }
+
+    .nfc-hero { display:flex; align-items:center; gap:18px; }
+    .nfc-ring { --p:0; width:112px; height:112px; flex-shrink:0; border-radius:50%; display:grid; place-items:center;
+      background:conic-gradient(var(--success) calc(var(--p) * 1%), var(--bg-hover) 0); transition:background .4s; }
+    .nfc-ring > div { width:88px; height:88px; border-radius:50%; background:var(--hm-surface); display:flex; flex-direction:column; align-items:center; justify-content:center; }
+    .nfc-ring b { font-size:1.7rem; line-height:1; color:var(--text-main); font-variant-numeric:tabular-nums; }
+    .nfc-ring span { font-size:.72rem; color:var(--text-muted); margin-top:4px; }
+    .nfc-hero-side { flex:1; min-width:0; }
+    .nfc-stat-line { display:flex; gap:14px; flex-wrap:wrap; font-size:.85rem; color:var(--text-muted); margin-top:8px; }
+    .nfc-stat-line b { color:var(--text-main); font-variant-numeric:tabular-nums; }
+    .nfc-timer { font-variant-numeric:tabular-nums; }
+
+    .nfc-scan { position:relative; margin-top:12px; border-radius:18px; padding:18px; text-align:center; border:2px dashed var(--border); background:var(--bg-card); transition:border-color .2s, background .2s; }
+    .nfc-scan.is-on { border-style:solid; border-color:var(--primary); }
+    .nfc-scan-ic { width:72px; height:72px; margin:0 auto 10px; border-radius:50%; display:grid; place-items:center; font-size:2.1rem; color:var(--primary); background:var(--primary-light); }
+    .nfc-scan.is-on .nfc-scan-ic { animation:nfcPulse 1.6s ease-out infinite; }
+    @keyframes nfcPulse { 0% { box-shadow:0 0 0 0 rgba(var(--primary-rgb), .45); } 100% { box-shadow:0 0 0 22px rgba(var(--primary-rgb), 0); } }
+    .nfc-scan p { margin:0 0 12px; font-size:.9rem; color:var(--text-muted); line-height:1.7; }
+    .nfc-scan .ui-primary { width:100%; min-height:52px; font-size:1rem; }
+
+    .nfc-flash { display:none; margin-top:12px; border-radius:16px; padding:16px; align-items:center; gap:12px; animation:nfcIn .18s ease-out; }
+    .nfc-flash.show { display:flex; }
+    .nfc-flash i { font-size:2rem; }
+    .nfc-flash b { display:block; font-size:1.1rem; }
+    .nfc-flash span { font-size:.85rem; opacity:.9; }
+    .nfc-flash[data-tone="ok"] { color:#fff; background:var(--success); }
+    .nfc-flash[data-tone="dup"] { color:var(--primary-text); background:var(--primary-light); }
+    .nfc-flash[data-tone="bad"] { color:#fff; background:var(--danger); }
+    .nfc-flash[data-tone="queued"] { color:var(--warning-text); background:var(--warning-bg); }
+    @keyframes nfcIn { from { transform:scale(.96); opacity:.4; } to { transform:none; opacity:1; } }
+
+    .nfc-offline { display:none; align-items:center; gap:10px; margin-top:12px; padding:10px 14px; border-radius:12px; color:var(--warning-text); background:var(--warning-bg); font-size:.86rem; font-weight:700; }
+    .nfc-offline.show { display:flex; }
+    .nfc-offline span { flex:1; }
+
+    .nfc-note { margin-top:12px; padding:12px 14px; border-radius:12px; background:var(--bg-hover); color:var(--text-main); font-size:.86rem; line-height:1.8; }
+    .nfc-note i { color:var(--warning); margin-inline-end:4px; }
+
+    .nfc-qr { text-align:center; }
+    .nfc-qr canvas { width:min(260px, 70vw); height:auto; aspect-ratio:1; border-radius:14px; background:#fff; padding:10px; }
+    .nfc-pin { font-size:2rem; font-weight:800; letter-spacing:.35em; color:var(--text-main); margin:10px 0 4px; font-variant-numeric:tabular-nums; direction:ltr; }
+    .nfc-qr-bar { height:4px; border-radius:4px; background:var(--bg-hover); overflow:hidden; margin:8px auto 0; max-width:260px; }
+    .nfc-qr-bar > div { height:100%; background:var(--primary); transition:width 1s linear; }
+    .nfc-qr.fs { position:fixed; inset:0; z-index:3000; background:var(--hm-surface); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; }
+    .nfc-qr.fs canvas { width:min(78vmin, 520px); }
+    .nfc-qr.fs .nfc-pin { font-size:3rem; }
+
+    .nfc-row-status { flex-shrink:0; }
+    .nfc-flags { color:var(--warning-text); }
+    .nfc-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px; }
+    .nfc-actions .ui-primary { grid-column:1 / -1; min-height:50px; }
+    .nfc-section-title { display:flex; align-items:center; gap:8px; margin:18px 2px 8px; font-size:.95rem; font-weight:800; color:var(--text-main); }
+    .nfc-section-title .n { color:var(--text-muted); font-weight:700; font-size:.82rem; }
+    details.nfc-rej summary { cursor:pointer; list-style:none; }
+    details.nfc-rej summary::-webkit-details-marker { display:none; }
+    .nfc-sheet-btns { display:grid; gap:8px; }
+    .nfc-sheet-btns .btn { justify-content:center; display:flex; gap:6px; align-items:center; }
+    .nfc-hidden { display:none !important; }
+  </style>
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+
+<header class="main-header">
+  <div class="header-brand">
+    <img src="/assets/logo.png" class="header-logo" alt="شعار كلية النصر التقنية - جامعة النصر التقنية">
+    <div class="header-title-group">
+      <strong>كلية النصر التقنية</strong>
+      <small>النظام الجامعي المتكامل</small>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn-icon" onclick="CBS.toggleDark()" title="الوضع الليلي" aria-label="تبديل الوضع الليلي"><i class="ri-moon-line" id="themeIcon"></i></button>
+    <button class="btn-icon" onclick="CBS.goHome()" title="الرئيسية" aria-label="الرئيسية"><i class="ri-home-4-line"></i></button>
+  </div>
+</header>
+
+<div class="page-content">
+  <div class="welcome-banner" style="--page-accent:#0e7490">
+    <div class="welcome-banner-icon-wrap"><i class="ri-bank-card-line welcome-banner-icon"></i></div>
+    <div class="welcome-banner-body">
+      <h2>الحضور بالبطاقة <span class="nfc-beta">تجريبي</span></h2>
+      <p>يقرّب الطالب بطاقته الجامعية من الهاتف فيُسجَّل حضوره فوراً</p>
+    </div>
+  </div>
+
+  <div id="flagOff" class="nfc-hidden"></div>
+
+  <!-- ===== فتح جلسة ===== -->
+  <section id="setupView" class="nfc-hidden">
+    <div class="ui-card">
+      <label class="nfc-field"><span>المادة</span>
+        <select id="subjectSelect" aria-label="المادة"><option value="">جاري التحميل…</option></select>
+      </label>
+      <div class="nfc-field"><span>مدة استقبال الحضور</span>
+        <div class="ui-chips" id="durationChips" role="group" aria-label="المدة" style="margin:0;padding:0">
+          <button type="button" class="ui-chip" data-min="10">10 دقائق</button>
+          <button type="button" class="ui-chip active" data-min="15">15 دقيقة</button>
+          <button type="button" class="ui-chip" data-min="20">20 دقيقة</button>
+          <button type="button" class="ui-chip" data-min="30">30 دقيقة</button>
+        </div>
+      </div>
+      <div class="nfc-field"><span>طريقة التسجيل</span>
+        <div class="ui-seg" id="modeSeg" style="margin:0">
+          <button type="button" class="active" data-mode="entry">دخول فقط</button>
+          <button type="button" data-mode="entry_exit">دخول وخروج</button>
+        </div>
+      </div>
+      <label class="nfc-check"><input type="checkbox" id="allowQr" checked> السماح بالحضور برمز QR لمن لا يحمل بطاقته</label>
+      <button type="button" class="ui-primary" id="openBtn" style="width:100%;min-height:50px" onclick="openSession()"><i class="ri-play-circle-line"></i> فتح جلسة الحضور</button>
+      <div id="resumeBox"></div>
+    </div>
+
+    <div class="nfc-section-title"><i class="ri-history-line"></i> جلساتي الأخيرة</div>
+    <div class="hm-list" id="recentList"></div>
+  </section>
+
+  <!-- ===== الجلسة الحية ===== -->
+  <section id="liveView" class="nfc-hidden">
+    <div class="ui-card">
+      <div class="nfc-head">
+        <button type="button" class="btn-icon" onclick="backToSetup()" aria-label="رجوع إلى الجلسات"><i class="ri-arrow-right-line"></i></button>
+        <h3 id="sTitle">—<small id="sSub"></small></h3>
+        <span class="hm-chip" id="sStatus"></span>
+      </div>
+      <div class="nfc-hero">
+        <div class="nfc-ring" id="ring"><div><b id="cPresent">0</b><span id="cOf">من 0</span></div></div>
+        <div class="nfc-hero-side">
+          <div style="font-size:.95rem;font-weight:800;color:var(--text-main)" id="sTimer"></div>
+          <div class="nfc-stat-line">
+            <span>غائب <b id="cAbsent">0</b></span>
+            <span>مرفوض <b id="cRejected">0</b></span>
+            <span>تنبيهات <b id="cFlagged">0</b></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="nfc-scan" id="scanBox">
+        <div class="nfc-scan-ic"><i class="ri-rfid-line"></i></div>
+        <p id="scanText">اضغط «بدء المسح» ثم قرّب بطاقة الطالب من ظهر الهاتف</p>
+        <div class="ui-seg nfc-hidden" id="dirSeg" style="margin:0 0 12px">
+          <button type="button" class="active" data-dir="in">تسجيل الدخول</button>
+          <button type="button" data-dir="out">تسجيل الخروج</button>
+        </div>
+        <button type="button" class="ui-primary" id="scanBtn" onclick="toggleScan()"><i class="ri-play-line"></i> بدء المسح</button>
+        <button type="button" class="ui-act nfc-hidden" id="nfcSettingsBtn" style="margin-top:8px;width:100%" onclick="CBSNfc.openSettings()"><i class="ri-settings-3-line"></i> فتح إعدادات NFC</button>
+      </div>
+
+      <div class="nfc-flash" id="flash" role="status" aria-live="assertive"><i></i><div><b></b><span></span></div></div>
+
+      <div class="nfc-offline" id="offlineBar" role="status">
+        <i class="ri-wifi-off-line"></i><span id="offlineText"></span>
+        <button type="button" class="ui-act" onclick="syncNow(true)"><i class="ri-refresh-line"></i> مزامنة الآن</button>
+      </div>
+
+      <div class="nfc-note nfc-hidden" id="unsupported"></div>
+
+      <div id="qrWrap" class="nfc-hidden" style="margin-top:12px">
+        <button type="button" class="ui-act" style="width:100%" id="qrToggle" onclick="toggleQr()"><i class="ri-qr-code-line"></i> عرض رمز الحضور (QR)</button>
+        <div class="nfc-qr nfc-hidden" id="qrPanel" style="margin-top:12px">
+          <canvas id="qrCanvas" width="520" height="520" aria-label="رمز QR للحضور"></canvas>
+          <div class="nfc-pin" id="qrPin">------</div>
+          <div style="font-size:.8rem;color:var(--text-muted)">يمسحه الطالب من التطبيق: «تسجيل حضوري» — أو يكتب الرقم. يتغير كل 15 ثانية.</div>
+          <div class="nfc-qr-bar"><div id="qrBar" style="width:100%"></div></div>
+          <div style="display:flex;gap:8px;justify-content:center;margin-top:10px">
+            <button type="button" class="ui-act" onclick="qrFullscreen()" id="qrFsBtn"><i class="ri-fullscreen-line"></i> ملء الشاشة</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="nfc-actions" id="sessActions">
+        <button type="button" class="ui-act" onclick="extendSession()"><i class="ri-time-line"></i> تمديد 5 دقائق</button>
+        <button type="button" class="ui-act" id="closeBtn" onclick="closeSession()"><i class="ri-stop-circle-line"></i> إغلاق الاستقبال</button>
+        <button type="button" class="ui-primary" id="approveBtn" onclick="approveSession()"><i class="ri-checkbox-circle-line"></i> مراجعة واعتماد الحضور</button>
+      </div>
+      <button type="button" class="ui-act" style="width:100%;margin-top:8px" onclick="exportCsv()"><i class="ri-file-excel-2-line"></i> تصدير الكشف (Excel)</button>
+    </div>
+
+    <div class="nfc-section-title"><i class="ri-team-line"></i> كشف الطلاب <span class="n" id="rosterCount"></span></div>
+    <div class="ui-chips" id="rosterTabs" role="tablist">
+      <button type="button" class="ui-chip active" data-f="all">الكل</button>
+      <button type="button" class="ui-chip" data-f="present">حاضر</button>
+      <button type="button" class="ui-chip" data-f="absent">غائب</button>
+      <button type="button" class="ui-chip" data-f="flag">تنبيهات</button>
+    </div>
+    <div class="ui-search" style="margin-bottom:10px"><i class="ri-search-line"></i>
+      <input type="search" id="rosterSearch" placeholder="ابحث باسم الطالب أو رقمه" aria-label="ابحث باسم الطالب أو رقمه"></div>
+    <div class="hm-list" id="rosterList"></div>
+
+    <details class="nfc-rej" id="rejBox" style="margin-top:14px">
+      <summary class="nfc-section-title" style="margin:0 2px 8px"><i class="ri-error-warning-line"></i> محاولات مرفوضة <span class="n" id="rejCount"></span></summary>
+      <div class="hm-list" id="rejList"></div>
+    </details>
+  </section>
+</div>
+
+<!-- تعديل يدوي لطالب -->
+<div class="modal-overlay" id="manualModal" role="dialog" aria-modal="true" aria-labelledby="mmTitle">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title" id="mmTitle">تعديل الحالة</h3>
+      <button class="modal-close" onclick="CBS.closeModal('manualModal')" aria-label="إغلاق"><i class="ri-close-line"></i></button>
+    </div>
+    <div class="modal-body" style="padding:16px 24px 22px">
+      <p id="mmInfo" style="margin:0 0 12px;color:var(--text-muted);font-size:.88rem;line-height:1.8"></p>
+      <label class="nfc-field"><span>ملاحظة (اختياري)</span>
+        <input type="text" id="mmNote" maxlength="200" placeholder="مثال: حضر بلا بطاقة" style="min-height:44px;border-radius:12px;border:1px solid var(--border);padding:0 12px;background:var(--bg-card);color:var(--text-main);font-family:inherit">
+      </label>
+      <div class="nfc-sheet-btns">
+        <button type="button" class="btn btn-primary" onclick="applyManual('present')"><i class="ri-check-line"></i> حاضر</button>
+        <button type="button" class="btn btn-outline" style="color:var(--danger)" onclick="applyManual('absent')"><i class="ri-close-line"></i> غائب</button>
+        <button type="button" class="btn btn-outline" id="mmClear" onclick="applyManual('clear')"><i class="ri-arrow-go-back-line"></i> إلغاء التعديل اليدوي</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- نتائج المزامنة -->
+<div class="modal-overlay" id="syncModal" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title" id="syncTitle">نتيجة المزامنة</h3>
+      <button class="modal-close" onclick="CBS.closeModal('syncModal')" aria-label="إغلاق"><i class="ri-close-line"></i></button>
+    </div>
+    <div class="modal-body" style="padding:12px 16px 18px;overflow-y:auto"><div class="hm-list" id="syncList"></div></div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+<footer class="main-footer">
+  جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
+</footer>
+
+<script src="/vendor/qrcode.min.js"></script>
+<script src="/js/shared.js?v=2026120301"></script>
+<script src="/js/app.js?v=2026120301"></script>
+<script src="/js/nfc-reader.js?v=2026120301"></script>
+<script>
+  CBS.init({ requireRoles: ['doctor', 'dean', 'admin', 'leader'] });
+
+  const esc = (s) => CBS.escapeHTML(String(s ?? ''));
+  const $ = (id) => document.getElementById(id);
+  const show = (el, on) => (typeof el === 'string' ? $(el) : el).classList.toggle('nfc-hidden', !on);
+  const user = CBS.getUser();
+  const roles = user.roles || [];
+  const canOpen = roles.some(r => ['doctor', 'dean', 'admin'].includes(r));
+
+  const REASON = {
+    unknown_card: 'بطاقة غير مسجلة', invalid_signature: 'بطاقة غير موثوقة', bad_uid: 'تعذّرت قراءة البطاقة',
+    suspended: 'البطاقة موقوفة', lost: 'بطاقة مُبلَّغ عن فقدها', expired: 'البطاقة منتهية',
+    inactive_account: 'حساب غير نشط', not_enrolled: 'غير مسجل في المادة', session_closed: 'الجلسة مغلقة',
+    wrong_direction: 'الجلسة لا تسجل الخروج', bad_client_time: 'وقت الجهاز غير منطقي', duplicate: 'مسجل مسبقاً',
+    forbidden: 'لا صلاحية', not_found: 'الجلسة غير موجودة', bad_request: 'بيانات ناقصة', server_error: 'خطأ في الخادم'
+  };
+  const SRC = { nfc: 'بطاقة', qr: 'QR', manual: 'يدوي', offline_sync: 'بطاقة دون اتصال' };
+  const FLAG = { qr: 'QR', burst: 'مسح متسارع', clock_skew: 'وقت الجهاز مختلف', offline: 'دون اتصال' };
+  const fmtTime = (d) => d ? new Date(d).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : '';
+
+  let state = { duration: 15, mode: 'entry', session: null, data: null, filter: 'all', dir: 'in', scanning: false, scanMode: null };
+  let pollTimer = null, tickTimer = null, qrTimer = null, manualUser = null;
+
+  /* ===================== الإعداد ===================== */
+  document.querySelectorAll('#durationChips .ui-chip').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#durationChips .ui-chip').forEach(x => x.classList.toggle('active', x === b));
+    state.duration = Number(b.dataset.min);
+  }));
+  document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('active', x === b));
+    state.mode = b.dataset.mode;
+  }));
+  document.querySelectorAll('#dirSeg button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#dirSeg button').forEach(x => x.classList.toggle('active', x === b));
+    state.dir = b.dataset.dir;
+  }));
+  document.querySelectorAll('#rosterTabs .ui-chip').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#rosterTabs .ui-chip').forEach(x => x.classList.toggle('active', x === b));
+    state.filter = b.dataset.f; renderRoster();
+  }));
+  $('rosterSearch').addEventListener('input', renderRoster);
+
+  async function api(path, opts = {}) {
+    const res = opts.method ? await CBS.apiPost(path, opts.body || {}, opts.method) : await CBS.apiGet(path);
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || j.success === false) throw Object.assign(new Error(j.message || 'تعذّر تنفيذ الطلب'), { status: res.status, body: j });
+    return j.data;
+  }
+
+  async function boot() {
+    if (!(await CBSNfc.serverEnabled({ fresh: true }))) {
+      $('flagOff').innerHTML = CBS.emptyState({ title: 'الميزة غير مفعّلة', text: 'الحضور بالبطاقة ميزة تجريبية لم تُفعَّل بعد على المنصة.', icon: 'ri-bank-card-line' });
+      show('flagOff', true);
+      return;
+    }
+    const sid = new URLSearchParams(location.search).get('session');
+    if (sid) return openLive(sid);
+    if (!canOpen) {
+      // الليدر المفوَّض: يرى الجلسات المفوَّض فيها فقط
+      $('openBtn').closest('.ui-card').classList.add('nfc-hidden');
+    }
+    showSetup();
+  }
+
+  async function showSetup() {
+    stopTimers();
+    show('liveView', false); show('setupView', true);
+    if (canOpen) loadSubjects();
+    loadRecent();
+  }
+
+  async function loadSubjects() {
+    const sel = $('subjectSelect');
+    try {
+      const list = await api('/api/nfc/subjects');
+      if (!list.length) { sel.innerHTML = '<option value="">لا توجد مواد مسندة إليك</option>'; return; }
+      sel.innerHTML = '<option value="">اختر المادة</option>' + list.map(s =>
+        `<option value="${esc(s._id)}" data-open="${esc(s.openSession || '')}">${esc(s.name)}${s.batches.length ? ' — ' + esc(s.batches.join('، ')) : ''}${s.openSession ? ' (جلسة مفتوحة)' : ''}</option>`).join('');
+      const open = list.find(s => s.openSession);
+      $('resumeBox').innerHTML = open
+        ? `<button type="button" class="ui-act" style="width:100%;margin-top:10px" onclick="openLive('${esc(open.openSession)}')"><i class="ri-arrow-left-circle-line"></i> متابعة الجلسة المفتوحة: ${esc(open.name)}</button>` : '';
+    } catch (e) {
+      sel.innerHTML = '<option value="">تعذّر تحميل المواد</option>';
+    }
+  }
+
+  async function loadRecent() {
+    const host = $('recentList');
+    try {
+      const list = await api('/api/nfc/sessions?limit=10');
+      if (!list.length) { host.innerHTML = CBS.emptyState({ title: 'لا توجد جلسات بعد', text: 'افتح أول جلسة من الأعلى.', icon: 'ri-calendar-check-line' }); return; }
+      const ST = { open: ['مفتوحة', 'success'], closed: ['بانتظار الاعتماد', 'warning'], approved: ['معتمدة', 'primary'] };
+      host.innerHTML = list.map(s => {
+        const st = s.status === 'open' && !s.live ? ST.closed : ST[s.status];
+        return `<a class="hm-row" href="?session=${esc(s._id)}" onclick="event.preventDefault();openLive('${esc(s._id)}')">
+          <span class="hm-ic"><i class="ri-bank-card-line"></i></span>
+          <div class="hm-row-body"><div class="hm-row-title">${esc(s.subject.name)}</div><div class="hm-row-meta">${esc(s.date)} · ${fmtTime(s.openedAt)}</div></div>
+          <span class="hm-chip" data-tone="${st[1]}">${st[0]}</span></a>`;
+      }).join('');
+    } catch { host.innerHTML = ''; }
+  }
+
+  async function openSession() {
+    const subject = $('subjectSelect').value;
+    if (!subject) { CBS.toast('اختر المادة أولاً', '', 'error'); return; }
+    const btn = $('openBtn'); btn.disabled = true;
+    try {
+      const data = await api('/api/nfc/sessions', { method: 'POST', body: {
+        subject_id: subject, duration_minutes: state.duration, mode: state.mode, allow_qr: $('allowQr').checked
+      } });
+      CBS.toast('فُتحت جلسة الحضور', '', 'success');
+      openLive(data.session._id, data);
+    } catch (e) {
+      if (e.status === 409 && e.body?.sessionId) { openLive(e.body.sessionId); return; }
+      CBS.toast(e.message, '', 'error');
+    } finally { btn.disabled = false; }
+  }
+
+  /* ===================== الجلسة الحية ===================== */
+  async function openLive(id, preload) {
+    state.session = id;
+    history.replaceState(null, '', '?session=' + encodeURIComponent(id));
+    show('setupView', false); show('liveView', true);
+    if (preload) render(preload); else await refresh();
+    setupScanner();
+    stopTimers();
+    tickTimer = setInterval(renderTimer, 1000);
+    schedulePoll();
+    updateOfflineBar();
+  }
+
+  function backToSetup() {
+    stopScan();
+    hideQr();
+    state.session = null; state.data = null;
+    history.replaceState(null, '', location.pathname);
+    showSetup();
+  }
+
+  function stopTimers() { clearTimeout(pollTimer); clearInterval(tickTimer); clearInterval(qrTimer); pollTimer = tickTimer = qrTimer = null; }
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    const live = state.data?.session?.live;
+    pollTimer = setTimeout(async () => { if (!document.hidden && navigator.onLine) await refresh().catch(() => {}); schedulePoll(); }, live ? 4000 : 20000);
+  }
+
+  async function refresh() {
+    if (!state.session) return;
+    try { render(await api('/api/nfc/sessions/' + encodeURIComponent(state.session))); }
+    catch (e) {
+      if (e.status === 403 || e.status === 404) { CBS.toast(e.message, '', 'error'); backToSetup(); }
+      else throw e;
+    }
+  }
+
+  function render(data) {
+    state.data = data;
+    const s = data.session, c = data.counts;
+    $('sTitle').firstChild.textContent = s.subject.name;
+    $('sSub').textContent = `${s.date} · ${s.mode === 'entry_exit' ? 'دخول وخروج' : 'دخول فقط'}`;
+    const st = s.status === 'approved' ? ['معتمدة', 'primary'] : s.live ? ['مفتوحة', 'success'] : ['مغلقة', 'warning'];
+    $('sStatus').textContent = st[0]; $('sStatus').dataset.tone = st[1];
+    $('cPresent').textContent = c.present; $('cOf').textContent = 'من ' + c.enrolled;
+    $('ring').style.setProperty('--p', c.enrolled ? Math.round(c.present * 100 / c.enrolled) : 0);
+    $('cAbsent').textContent = c.absent; $('cRejected').textContent = c.rejected; $('cFlagged').textContent = c.flagged;
+    show('dirSeg', s.mode === 'entry_exit' && s.live);
+    show('qrWrap', s.allowQr && s.live);
+    if (!s.live) { hideQr(); if (state.scanning && !s.live && s.status === 'approved') stopScan(); }
+    const approved = s.status === 'approved';
+    show('sessActions', !approved);
+    $('closeBtn').classList.toggle('nfc-hidden', !s.live);
+    renderTimer();
+    renderRoster();
+    renderRejections();
+  }
+
+  function renderTimer() {
+    const s = state.data?.session;
+    if (!s) return;
+    if (s.status === 'approved') { $('sTimer').textContent = 'اعتُمد الحضور ' + fmtTime(s.approvedAt); return; }
+    const left = new Date(s.closesAt).getTime() - Date.now();
+    if (s.status === 'open' && left > 0) {
+      const m = Math.floor(left / 60000), sec = Math.floor((left % 60000) / 1000);
+      $('sTimer').innerHTML = `يُغلق الاستقبال خلال <span class="nfc-timer">${m}:${String(sec).padStart(2, '0')}</span>`;
+    } else {
+      $('sTimer').textContent = 'الاستقبال مغلق — راجع الكشف ثم اعتمده';
+      if (s.live) { s.live = false; refresh().catch(() => {}); }
+    }
+  }
+
+  function renderRoster() {
+    const d = state.data; if (!d) return;
+    const q = $('rosterSearch').value.trim().toLowerCase();
+    let list = d.roster;
+    if (state.filter === 'present') list = list.filter(r => r.status === 'present');
+    else if (state.filter === 'absent') list = list.filter(r => r.status === 'absent');
+    else if (state.filter === 'flag') list = list.filter(r => r.flags.length || r.partial || r.source === 'manual');
+    if (q) list = list.filter(r => (r.name || '').toLowerCase().includes(q) || (r.studentId || '').toLowerCase().includes(q));
+    $('rosterCount').textContent = `(${d.roster.length})`;
+    if (!list.length) { $('rosterList').innerHTML = CBS.emptyState({ title: 'لا يوجد طلاب هنا', icon: 'ri-user-search-line' }); return; }
+    const editable = d.session.status !== 'approved';
+    $('rosterList').innerHTML = list.map(r => {
+      const meta = [r.studentId, r.source ? SRC[r.source] : null, r.inAt ? fmtTime(r.inAt) : null,
+        r.outAt ? 'خروج ' + fmtTime(r.outAt) : null, r.partial ? 'ينقصه ' + (r.inAt ? 'الخروج' : 'الدخول') : null].filter(Boolean).join(' · ');
+      const flags = r.flags.map(f => FLAG[f] || f).join('، ');
+      const tone = r.status === 'present' ? 'success' : 'danger';
+      const inner = `<span class="mu-av" style="width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--bg-hover);color:var(--text-main);flex-shrink:0">${esc((r.name || '?')[0])}</span>
+        <div class="hm-row-body"><div class="hm-row-title">${esc(r.name)}</div>
+        <div class="hm-row-meta">${esc(meta || 'لم يُسجَّل')}${flags ? ` · <span class="nfc-flags">${esc(flags)}</span>` : ''}${r.manualNote ? ' · ' + esc(r.manualNote) : ''}</div></div>
+        <span class="hm-chip nfc-row-status" data-tone="${tone}">${r.status === 'present' ? 'حاضر' : 'غائب'}</span>`;
+      return editable
+        ? `<button type="button" class="hm-row" style="width:100%;text-align:start;background:none;border:0" onclick="openManual('${esc(r._id)}')" aria-label="تعديل حالة ${esc(r.name)}">${inner}</button>`
+        : `<div class="hm-row">${inner}</div>`;
+    }).join('');
+  }
+
+  function renderRejections() {
+    const rej = state.data?.rejections || [];
+    $('rejCount').textContent = `(${state.data?.counts?.rejected || 0})`;
+    show('rejBox', rej.length > 0);
+    $('rejList').innerHTML = rej.map(t => `<div class="hm-row"><span class="hm-ic" data-tone="danger"><i class="ri-close-circle-line"></i></span>
+      <div class="hm-row-body"><div class="hm-row-title">${esc(t.student || (t.uidSuffix ? 'بطاقة …' + t.uidSuffix : 'غير معروف'))}</div>
+      <div class="hm-row-meta">${esc(t.message)} · ${fmtTime(t.at)}</div></div></div>`).join('');
+  }
+
+  /* ===================== القارئ ===================== */
+  async function setupScanner() {
+    const info = await CBSNfc.detect();
+    state.scanMode = info.mode;
+    const live = state.data?.session?.live;
+    show('scanBox', info.mode !== 'none' && live);
+    show('nfcSettingsBtn', Boolean(info.canOpenSettings));
+    const note = $('unsupported');
+    if (info.mode === 'none' || info.note || (!info.ready && info.reason)) {
+      note.innerHTML = `<i class="ri-information-line"></i>${esc(info.reason || info.note)}`;
+      show(note, live);
+    } else show(note, false);
+    if (info.mode === 'none' && live && state.data.session.allowQr) showQr();
+  }
+
+  async function toggleScan() { state.scanning ? stopScan() : startScan(); }
+
+  async function startScan() {
+    try {
+      const mode = await CBSNfc.start(onTag, (err) => flash('bad', 'تعذّرت القراءة', err.message));
+      state.scanning = true;
+      $('scanBox').classList.add('is-on');
+      $('scanBtn').innerHTML = '<i class="ri-pause-line"></i> إيقاف المسح';
+      $('scanText').textContent = mode === 'native' ? 'جاهز — قرّب البطاقة من ظهر الهاتف' : 'جاهز — قرّب البطاقة (Chrome يقرأ بطاقات NDEF فقط)';
+    } catch (e) {
+      flash('bad', 'لا يمكن بدء المسح', e.message);
+      const info = await CBSNfc.detect();
+      show('nfcSettingsBtn', Boolean(info.canOpenSettings));
+    }
+  }
+  async function stopScan() {
+    state.scanning = false;
+    await CBSNfc.stop().catch(() => {});
+    $('scanBox').classList.remove('is-on');
+    $('scanBtn').innerHTML = '<i class="ri-play-line"></i> بدء المسح';
+    $('scanText').textContent = 'اضغط «بدء المسح» ثم قرّب بطاقة الطالب من ظهر الهاتف';
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.session) refresh().catch(() => {}); });
+
+  let flashTimer = null;
+  function flash(tone, title, text) {
+    const el = $('flash');
+    const icon = { ok: 'ri-checkbox-circle-fill', dup: 'ri-repeat-line', bad: 'ri-close-circle-fill', queued: 'ri-time-line' }[tone];
+    el.dataset.tone = tone;
+    el.querySelector('i').className = icon;
+    el.querySelector('b').textContent = title;
+    el.querySelector('span').textContent = text || '';
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => el.classList.remove('show'), tone === 'ok' ? 2200 : 3500);
+  }
+
+  const eventId = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+  async function onTag(tag) {
+    if (!state.session) return;
+    if (!tag.uid && !tag.token) { flash('bad', 'تعذّرت قراءة البطاقة', 'أعد تقريبها ببطء'); CBSNfc.feedback(false); return; }
+    const item = {
+      session_id: state.session, client_event_id: eventId(), client_tapped_at: new Date().toISOString(),
+      direction: state.dir, ...(tag.token ? { token: tag.token } : { uid: tag.uid })
+    };
+    if (!navigator.onLine) return queueTap(item);
+    try {
+      const res = await CBS.apiPost('/api/nfc/tap', item);
+      if (res.status >= 500 || res.status === 0) throw new TypeError('network');
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) { flash('bad', 'مرفوض', j.message || ''); CBSNfc.feedback(false); return; }
+      const r = j.data;
+      if (r.result === 'accepted') { flash('ok', r.student?.name || 'تم التسجيل', state.dir === 'out' ? 'سُجّل الخروج' : 'تم تسجيل الحضور'); CBSNfc.feedback(true); }
+      else if (r.result === 'duplicate') { flash('dup', r.student?.name || 'مسجل مسبقاً', 'مسجل مسبقاً في هذه الجلسة'); CBSNfc.feedback(true); }
+      else { flash('bad', r.student?.name || REASON[r.reason] || 'مرفوض', r.student ? (REASON[r.reason] || r.message) : 'لم يُسجَّل الحضور'); CBSNfc.feedback(false); }
+      refresh().catch(() => {});
+    } catch {
+      queueTap(item);
+    }
+  }
+
+  /* ===================== دون اتصال: IndexedDB ===================== */
+  const DB = (() => {
+    let dbp = null;
+    const open = () => dbp || (dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('cbs-nfc', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('queue', { keyPath: 'client_event_id' });
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }));
+    const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => {
+      const t = db.transaction('queue', mode); const st = t.objectStore('queue'); const out = fn(st);
+      t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error);
+    }); };
+    return {
+      add: (item) => tx('readwrite', st => st.put(item)),
+      all: () => tx('readonly', st => st.getAll()),
+      remove: (ids) => tx('readwrite', st => ids.forEach(id => st.delete(id)))
+    };
+  })();
+
+  async function queueTap(item) {
+    const pending = await DB.all().catch(() => []);
+    const key = item.uid || item.token;
+    const dup = pending.some(p => p.session_id === item.session_id && (p.uid || p.token) === key && p.direction === item.direction);
+    if (!dup) await DB.add(item).catch(() => {});
+    flash('queued', dup ? 'محفوظ مسبقاً' : 'محفوظ دون اتصال', dup ? 'هذه البطاقة بانتظار المزامنة' : 'سيُرسل تلقائياً عند عودة الاتصال');
+    CBSNfc.feedback(true);
+    updateOfflineBar();
+  }
+
+  async function updateOfflineBar() {
+    const pending = await DB.all().catch(() => []);
+    const n = pending.length;
+    const off = !navigator.onLine;
+    $('offlineText').textContent = off
+      ? (n ? `غير متصل — ${n} بانتظار المزامنة` : 'غير متصل — المسح مستمر وسيُحفظ على الجهاز')
+      : `${n} بانتظار المزامنة`;
+    $('offlineBar').classList.toggle('show', off || n > 0);
+  }
+
+  let syncing = false;
+  async function syncNow(manual = false) {
+    if (syncing || !navigator.onLine) { if (manual && !navigator.onLine) CBS.toast('لا يوجد اتصال بالإنترنت', '', 'error'); return; }
+    const items = await DB.all().catch(() => []);
+    if (!items.length) { updateOfflineBar(); return; }
+    syncing = true;
+    try {
+      const all = [];
+      for (let i = 0; i < items.length; i += 200) {
+        const chunk = items.slice(i, i + 200);
+        const res = await CBS.apiPost('/api/nfc/tap/batch', { items: chunk });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.message || 'فشلت المزامنة');
+        const done = j.data.results.filter(r => r.result !== 'error').map(r => r.client_event_id).filter(Boolean);
+        await DB.remove(done);
+        all.push(...j.data.results);
+      }
+      const ok = all.filter(r => r.result === 'accepted').length;
+      CBS.toast('تمت المزامنة', `سُجّل ${ok} من ${all.length}`, ok === all.length ? 'success' : 'warning');
+      $('syncList').innerHTML = all.map(r => {
+        const tone = r.result === 'accepted' ? 'success' : r.result === 'duplicate' ? 'primary' : 'danger';
+        const label = r.result === 'accepted' ? 'سُجّل' : r.result === 'duplicate' ? 'مكرر' : (REASON[r.reason] || 'مرفوض');
+        return `<div class="hm-row"><div class="hm-row-body"><div class="hm-row-title">${esc(r.student?.name || 'بطاقة')}</div></div><span class="hm-chip" data-tone="${tone}">${esc(label)}</span></div>`;
+      }).join('');
+      CBS.openModal('syncModal');
+      refresh().catch(() => {});
+    } catch (e) {
+      if (manual) CBS.toast(e.message || 'فشلت المزامنة', '', 'error');
+    } finally { syncing = false; updateOfflineBar(); }
+  }
+  window.addEventListener('online', () => { updateOfflineBar(); syncNow(); });
+  window.addEventListener('offline', updateOfflineBar);
+  setInterval(() => { if (navigator.onLine) syncNow(); }, 30000);
+
+  /* ===================== QR الدوّار ===================== */
+  function toggleQr() { $('qrPanel').classList.contains('nfc-hidden') ? showQr() : hideQr(); }
+  async function showQr() {
+    show('qrPanel', true);
+    $('qrToggle').innerHTML = '<i class="ri-eye-off-line"></i> إخفاء رمز الحضور';
+    await drawQr();
+    clearInterval(qrTimer);
+    qrTimer = setInterval(drawQr, 1000);
+  }
+  function hideQr() {
+    clearInterval(qrTimer); qrTimer = null;
+    show('qrPanel', false);
+    $('qrPanel').classList.remove('fs');
+    $('qrToggle').innerHTML = '<i class="ri-qr-code-line"></i> عرض رمز الحضور (QR)';
+  }
+  let qrExpires = 0, qrTotal = 15000, qrBusy = false;
+  async function drawQr() {
+    const left = qrExpires - Date.now();
+    if (left > 0) { $('qrBar').style.width = Math.max(0, left * 100 / qrTotal) + '%'; return; }
+    if (qrBusy || !state.session) return;
+    qrBusy = true;
+    try {
+      const d = await api(`/api/nfc/sessions/${encodeURIComponent(state.session)}/qr`);
+      const url = location.origin + d.url;
+      CBS.renderQRCode('qrCanvas', url, { errorCorrection: 'M' });
+      $('qrPin').textContent = d.pin;
+      qrExpires = Date.now() + d.expiresInMs; qrTotal = 15000;
+      $('qrBar').style.width = (d.expiresInMs * 100 / 15000) + '%';
+    } catch (e) { hideQr(); CBS.toast(e.message, '', 'error'); }
+    finally { qrBusy = false; }
+  }
+  function qrFullscreen() {
+    const p = $('qrPanel');
+    const on = !p.classList.contains('fs');
+    p.classList.toggle('fs', on);
+    $('qrFsBtn').innerHTML = on ? '<i class="ri-fullscreen-exit-line"></i> تصغير' : '<i class="ri-fullscreen-line"></i> ملء الشاشة';
+  }
+
+  /* ===================== الإجراءات ===================== */
+  async function act(path, body, okMsg) {
+    try { render(await api(`/api/nfc/sessions/${encodeURIComponent(state.session)}/${path}`, { method: 'POST', body })); if (okMsg) CBS.toast(okMsg, '', 'success'); return true; }
+    catch (e) { CBS.toast(e.message, '', 'error'); return false; }
+  }
+  function extendSession() { act('extend', { minutes: 5 }, 'مُدّدت الجلسة 5 دقائق').then(() => setupScanner()); }
+  function closeSession() {
+    if (!confirm('إغلاق استقبال الحضور؟ يمكنك المراجعة والاعتماد بعدها.')) return;
+    act('close', {}, 'أُغلق الاستقبال').then(() => { stopScan(); setupScanner(); });
+  }
+  async function approveSession() {
+    const pending = (await DB.all().catch(() => [])).filter(p => p.session_id === state.session);
+    if (pending.length) { CBS.toast('لديك تسجيلات غير مُزامنة', 'زامنها أولاً قبل الاعتماد', 'warning'); syncNow(true); return; }
+    const c = state.data.counts;
+    if (!confirm(`اعتماد الحضور؟\nحاضر: ${c.present} · غائب: ${c.absent}\nسيُضاف إلى سجل الحضور الرسمي، ويُرسل تنبيه الغياب لمن تنطبق عليه القواعد.`)) return;
+    const ok = await act('approve', {}, 'اعتُمد الحضور وأُضيف إلى سجل الحضور');
+    if (ok) { stopScan(); hideQr(); show('scanBox', false); show('unsupported', false); }
+  }
+  async function exportCsv() {
+    try {
+      const res = await CBS.apiGet(`/api/nfc/sessions/${encodeURIComponent(state.session)}/export`);
+      if (!res.ok) throw new Error('تعذّر التصدير');
+      const blob = await res.blob();
+      const name = `حضور-${state.data.session.subject.name}-${state.data.session.date}.csv`;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    } catch (e) { CBS.toast(e.message, '', 'error'); }
+  }
+
+  function openManual(id) {
+    const r = state.data.roster.find(x => x._id === id); if (!r) return;
+    manualUser = r;
+    const modal = $('manualModal');
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    $('mmTitle').textContent = r.name;
+    $('mmInfo').textContent = `الحالة الحالية: ${r.status === 'present' ? 'حاضر' : 'غائب'}${r.source ? ' (' + SRC[r.source] + ')' : ''}. التعديل اليدوي يُسجَّل باسمك في سجل التدقيق.`;
+    $('mmNote').value = r.manualNote || '';
+    show('mmClear', r.source === 'manual');
+    CBS.openModal('manualModal');
+  }
+  async function applyManual(status) {
+    if (!manualUser) return;
+    const ok = await act('manual', { user_id: manualUser._id, status, note: $('mmNote').value.trim() });
+    if (ok) CBS.closeModal('manualModal');
+  }
+
+  boot();
+</script>
+</body>
+</html>
