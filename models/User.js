@@ -204,6 +204,12 @@ const userSchema = new mongoose.Schema({
     ref: "User"
   }],
 
+  // صورة الهوية للبوابة والحضور (يرفعها العميد فقط؛ الملف في uploads/photos الخاص)
+  photoAt: {
+    type: Date,
+    default: null
+  },
+
   // Soft delete
   deletedAt: {
     type: Date,

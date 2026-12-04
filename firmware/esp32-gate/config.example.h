@@ -33,6 +33,13 @@
 #define RELAY_ACTIVE_HIGH  true
 #define RELAY_OPEN_MS      3000
 
+// ── الشاشة (اختيارية) ──
+// 1 لتفعيل شاشة SPI بدقة 240×320 تعرض صورة الطالب. أطراف الشاشة نفسها (MOSI/SCK/CS/DC/RST)
+// تُضبط في ملف User_Setup.h لمكتبة TFT_eSPI — انظر README.
+#define GATE_TFT        0
+#define PIN_TFT_BL      32   // إضاءة الشاشة الخلفية (احذف السطر إن كانت موصولة بـ3.3V مباشرة)
+#define SCREEN_HOLD_MS  4000 // مدة بقاء الصورة قبل العودة لشاشة الانتظار
+
 // ── التوقيتات ──
 #define CHECK_TIMEOUT_MS       2500    // بعدها نقرر من قائمة السماح المحلية (أول اتصال TLS يأخذ ~1 ثانية)
 #define ALLOWLIST_REFRESH_MS   (10UL * 60 * 1000)

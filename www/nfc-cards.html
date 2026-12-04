@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>بطاقات الطلاب | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026120404">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120404">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120404">
+  <link rel="stylesheet" href="/css/style.css?v=2026120405">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120405">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120405">
   <style>
     .nc-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
     .nc-field { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
@@ -27,6 +27,13 @@
     .nc-res .ok { color:var(--success-text); }
     .nc-res .bad { color:var(--danger-text); }
     .nc-actions { display:grid; gap:8px; margin-top:14px; }
+    .nc-photo { display:flex; align-items:center; gap:14px; margin-bottom:14px; }
+    .nc-photo-frame { width:96px; height:120px; flex:0 0 96px; border-radius:16px; overflow:hidden; background:var(--bg-hover); display:grid; place-items:center; color:var(--text-muted); font-size:2rem; }
+    .nc-photo-frame img { width:100%; height:100%; object-fit:cover; }
+    .nc-photo-side { display:flex; flex-direction:column; gap:8px; min-width:0; }
+    .nc-photo-side p { margin:0; font-size:.8rem; color:var(--text-muted); line-height:1.7; }
+    .nc-photo-btns { display:flex; gap:8px; flex-wrap:wrap; }
+    .nc-thumb { width:40px; height:40px; border-radius:12px; object-fit:cover; flex:0 0 40px; }
     .nc-actions .btn { justify-content:center; display:flex; gap:6px; align-items:center; }
     .nc-hidden { display:none !important; }
     .nc-help { font-size:.82rem; color:var(--text-muted); line-height:1.8; margin:0 0 12px; }
@@ -142,9 +149,9 @@
   جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026120404"></script>
-<script src="/js/app.js?v=2026120404"></script>
-<script src="/js/nfc-reader.js?v=2026120404"></script>
+<script src="/js/shared.js?v=2026120405"></script>
+<script src="/js/app.js?v=2026120405"></script>
+<script src="/js/nfc-reader.js?v=2026120405"></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'admin'] });
 
@@ -204,7 +211,7 @@
       const st = ST[effStatus(c)] || [c.status, ''];
       const meta = [c.user?.studentId, c.user?.batch, fmtDate(c.issuedAt)].filter(Boolean).join(' · ');
       return `<button type="button" class="hm-row" style="width:100%;text-align:start;background:none;border:0" onclick="openCard('${esc(c._id)}')">
-        <span class="hm-ic"><i class="ri-bank-card-line"></i></span>
+        ${c.user?.photo ? `<img class="nc-thumb" src="${esc(photoSrc(c.user.photo))}" alt="" loading="lazy">` : '<span class="hm-ic"><i class="ri-bank-card-line"></i></span>'}
         <div class="hm-row-body"><div class="hm-row-title">${esc(c.user?.name || 'طالب محذوف')}</div>
         <div class="hm-row-meta"><span class="nc-mono">${esc(fmtUid(c.uid))}</span>${meta ? ' · ' + esc(meta) : ''}</div></div>
         <span class="hm-chip" data-tone="${st[1]}">${st[0]}</span></button>`;
@@ -217,7 +224,18 @@
     if (modal.parentElement !== document.body) document.body.appendChild(modal);
     const st = effStatus(c);
     $('cmTitle').textContent = c.user?.name || 'البطاقة';
+    const uidOf = esc(c.user?._id || '');
     $('cmBody').innerHTML = `
+      ${c.user?._id ? `<div class="nc-photo">
+        <div class="nc-photo-frame" id="cmPhoto">${c.user.photo ? `<img src="${esc(photoSrc(c.user.photo))}" alt="صورة ${esc(c.user.name || '')}">` : '<i class="ri-user-3-line"></i>'}</div>
+        <div class="nc-photo-side">
+          <p>تظهر للبوّاب وللدكتور عند المسح ليقارنها بالوجه. صوّرها أنت، لا تقبل صورة يرسلها الطالب.</p>
+          <div class="nc-photo-btns">
+            <label class="btn btn-outline" style="margin:0;cursor:pointer"><i class="ri-camera-line"></i> ${c.user.photo ? 'تغيير الصورة' : 'إضافة صورة'}
+              <input type="file" accept="image/jpeg,image/png" capture="environment" hidden onchange="uploadPhoto('${uidOf}', this)"></label>
+            ${c.user.photo ? `<button type="button" class="btn btn-outline" style="color:var(--danger)" onclick="removePhoto('${uidOf}')"><i class="ri-delete-bin-line"></i> حذف</button>` : ''}
+          </div>
+        </div></div>` : ''}
       <div style="font-size:.88rem;color:var(--text-muted);line-height:2">
         <div>المعرّف: <b class="nc-mono" style="color:var(--text-main)">${esc(fmtUid(c.uid))}</b></div>
         <div>الحالة: <span class="hm-chip" data-tone="${(ST[st] || [])[1] || ''}">${(ST[st] || [st])[0]}</span>${c.statusReason ? ' · ' + esc(c.statusReason) : ''}</div>
@@ -232,6 +250,34 @@
         <button type="button" class="btn btn-primary" onclick="replaceCard('${esc(c._id)}')"><i class="ri-exchange-line"></i> استبدال ببطاقة جديدة</button>
       </div>`;
     CBS.openModal('cardModal');
+  }
+
+  const photoSrc = (u) => (typeof API_BASE !== 'undefined' ? API_BASE : '') + u;
+  async function uploadPhoto(userId, input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) { CBS.toast('حجم الصورة أكبر من 6MB', '', 'error'); return; }
+    const frame = $('cmPhoto'); if (frame) frame.innerHTML = '<i class="ri-loader-4-line"></i>';
+    const fd = new FormData(); fd.append('photo', file);
+    try {
+      const res = await fetch((typeof API_BASE !== 'undefined' ? API_BASE : '') + '/api/nfc/photos/' + encodeURIComponent(userId),
+        { method: 'POST', headers: { Authorization: 'Bearer ' + CBS.getToken() }, body: fd });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || j.success === false) throw new Error(j.message || 'تعذّر حفظ الصورة');
+      CBS.toast('تم حفظ الصورة', '', 'success');
+      await reopenFor(userId);
+    } catch (e) { CBS.toast(e.message, '', 'error'); await reopenFor(userId); }
+  }
+  async function removePhoto(userId) {
+    if (!confirm('حذف صورة الطالب؟')) return;
+    try { await api('/api/nfc/photos/' + encodeURIComponent(userId), 'DELETE'); CBS.toast('تم حذف الصورة', '', 'success'); }
+    catch (e) { CBS.toast(e.message, '', 'error'); }
+    await reopenFor(userId);
+  }
+  async function reopenFor(userId) {
+    await loadCards();
+    const c = cards.find(x => x.user && x.user._id === userId);
+    if (c) openCard(c._id);
   }
 
   async function setStatus(id, status) {

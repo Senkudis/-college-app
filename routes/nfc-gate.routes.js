@@ -14,7 +14,7 @@
  *   GET  /gate/operators            حسابات البوّابين لإسنادها للقارئات
  *
  * مسارات البوّاب (دور gate): GET /gate/my-readers فقط، ثم kiosk-check على قارئاته.
- *   GET  /gate/events, GET /gate/summary
+ *   GET  /gate/events, GET /gate/summary, GET /gate/no-entry?date=  (حضور محاضرة بلا دخول من البوابة)
  */
 const router = require("express").Router();
 const mongoose = require("mongoose");
@@ -25,12 +25,16 @@ const role = require("../middleware/role.middleware");
 const { success, fail, notFound, serverError } = require("../utils/response");
 const nfc = require("../utils/nfc");
 const gate = require("../utils/nfcGate");
+const photos = require("../utils/nfcPhoto");
 
 const User = require("../models/User");
 const NfcReader = require("../models/NfcReader");
 const Batch = require("../models/Batch");
 const NfcGateEvent = require("../models/NfcGateEvent");
 const NfcAudit = require("../models/NfcAudit");
+const NfcSession = require("../models/NfcSession");
+const NfcTap = require("../models/NfcTap");
+const Subject = require("../models/Subject");
 
 const isId = (v) => mongoose.Types.ObjectId.isValid(String(v || "")) && /^[a-f0-9]{24}$/i.test(String(v));
 const sid = (v) => (v && v._id ? String(v._id) : v ? String(v) : "");
@@ -101,6 +105,8 @@ function deviceView(r, started) {
     led: allow ? "green" : "red",
     reason: r.reason,
     message: allow ? `أهلاً ${firstName(r.user?.name)}`.trim() : (gate.GATE_REASON_AR[r.reason] || "مرفوض"),
+    // للقارئ ذي الشاشة: صورة صغيرة (120×150) برابط موقّع — القارئ يجلبها بعد فتح الباب
+    photo: r.user ? photos.photoUrl(r.user, "s") : null,
     ms: Date.now() - started
   };
 }
@@ -357,16 +363,12 @@ router.post("/readers/:id/kiosk-check", auth, role("dean", "admin", "gate"), kio
     const r = await gate.decide({ reader, uid, token, direction });
     const view = deviceView(r, started);
     const userId = r.user?._id || null;
-    // تسجيل الحدث وجلب بيانات العرض معاً: البوّاب لا ينتظر عمليتين متتاليتين
-    const [, batchName, lastList] = await Promise.all([
+    // تسجيل الحدث وجلب بيانات العرض معاً: البوّاب لا ينتظر عمليات متتالية
+    const [, batchName, last] = await Promise.all([
       recordEvent(reader, r, { method: "kiosk", latencyMs: view.ms }),
       batchNameOf(r.user?.batch),
-      userId
-        ? NfcGateEvent.find({ user: userId, decision: "allow", at: { $lt: new Date(started) } })
-            .sort({ at: -1 }).limit(1).select("direction at reader").lean()
-        : []
+      gate.lastPass(userId, started)
     ]);
-    const last = lastList[0] || null;
     touchReader(reader, req);
     return success(res, {
       ...view,
@@ -375,7 +377,8 @@ router.post("/readers/:id/kiosk-check", auth, role("dean", "admin", "gate"), kio
         name: r.user.name,
         studentId: r.user.studentId || null,
         role: primaryRole(r.user.roles),
-        batch: batchName
+        batch: batchName,
+        photo: photos.photoUrl(r.user)
       } : null,
       lastPass: last ? { direction: last.direction, at: last.at, sameReader: String(last.reader) === String(reader._id) } : null,
       uidSuffix: r.uid ? nfc.uidSuffix(r.uid) : null,
@@ -463,6 +466,46 @@ router.get("/gate/summary", auth, role("dean", "admin"), async (req, res) => {
       retentionDays: NfcGateEvent.retentionDays
     });
   } catch (err) { return serverError(res, err, "NFC gate summary"); }
+});
+
+/* حضر محاضرة بالبطاقة ولم يدخل من البوابة ذلك اليوم.
+   أسباب بريئة كثيرة (مدخل آخر، دخل قبل تشغيل الجهاز) — لذلك قائمة مراجعة لا عقوبة.
+   النمط المتكرر للطالب نفسه هو ما يستحق السؤال. */
+router.get("/gate/no-entry", auth, role("dean", "admin"), async (req, res) => {
+  try {
+    const date = req.query.date ? String(req.query.date) : nfc.collegeDate();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(res, "التاريخ غير صالح (YYYY-MM-DD)", 400);
+    const sessions = await NfcSession.find({ date }).select("subject date").lean();
+    const empty = { date, operating: false, total: 0, students: [] };
+    if (!sessions.length) return success(res, empty);
+    const taps = await NfcTap.find({
+      session: { $in: sessions.map(s => s._id) }, result: "accepted", direction: "in",
+      method: { $ne: "manual" }, user: { $ne: null }
+    }).select("session user method receivedAt").lean();
+    if (!taps.length) return success(res, empty);
+    const { operating, entered } = await gate.gateEntriesOn(date, taps.map(t => sid(t.user)));
+    if (!operating) return success(res, empty);
+    const missing = taps.filter(t => !entered.has(sid(t.user)));
+    if (!missing.length) return success(res, { date, operating, total: 0, students: [] });
+
+    const subjectIds = [...new Set(sessions.map(s => sid(s.subject)).filter(isId))];
+    const userIds = [...new Set(missing.map(t => sid(t.user)))];
+    const [users, subjects] = await Promise.all([
+      User.find({ _id: { $in: userIds } }).select("name studentId").lean(),
+      subjectIds.length ? Subject.find({ _id: { $in: subjectIds } }).select("name").lean() : []
+    ]);
+    const um = new Map(users.map(u => [String(u._id), u]));
+    const subj = new Map(subjects.map(s => [String(s._id), s.name]));
+    const sessSubj = new Map(sessions.map(s => [String(s._id), subj.get(sid(s.subject)) || ""]));
+    const byUser = new Map();
+    for (const t of missing.sort((a, b) => new Date(a.receivedAt) - new Date(b.receivedAt))) {
+      const k = sid(t.user), u = um.get(k);
+      if (!byUser.has(k)) byUser.set(k, { _id: k, name: u?.name || "—", studentId: u?.studentId || null, lectures: [] });
+      byUser.get(k).lectures.push({ session: sid(t.session), subject: sessSubj.get(sid(t.session)) || "", at: t.receivedAt, method: t.method });
+    }
+    const students = [...byUser.values()].sort((a, b) => b.lectures.length - a.lectures.length || a.name.localeCompare(b.name, "ar"));
+    return success(res, { date, operating, total: students.length, students });
+  } catch (err) { return serverError(res, err, "NFC gate no-entry"); }
 });
 
 module.exports = router;

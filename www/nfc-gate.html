@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>البوابة | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026120404">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120404">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120404">
+  <link rel="stylesheet" href="/css/style.css?v=2026120405">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120405">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120405">
   <style>
     .ng-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
     .ng-hidden { display:none !important; }
@@ -64,6 +64,13 @@
       padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); background:#0b1220; color:#fff; text-align:center; transition:background .25s; }
     .ng-kiosk.allow { background:#065f46; }
     .ng-kiosk.deny { background:#7f1d1d; }
+    .ng-ne { padding:12px 14px; border-bottom:1px solid var(--border-color); }
+    .ng-ne:last-child { border-bottom:0; }
+    .ng-ne-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .ng-ne-top b { font-size:.92rem; }
+    .ng-ne-lec { font-size:.8rem; color:var(--text-muted); margin-top:4px; line-height:1.7; }
+    .ng-ne-n { font-size:.75rem; font-weight:800; border-radius:999px; padding:2px 10px; background:var(--warning-bg, #fef3c7); color:var(--warning-text, #92400e); white-space:nowrap; }
+    .ng-sec-note { font-size:.78rem; color:var(--text-muted); margin:-4px 2px 8px; line-height:1.7; }
     .ng-kiosk-top { position:absolute; top:calc(14px + env(safe-area-inset-top)); inset-inline:16px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
     .ng-kiosk-top b { font-size:.95rem; opacity:.9; }
     .ng-kiosk-x { width:44px; height:44px; border-radius:14px; border:0; background:rgba(255,255,255,.14); color:#fff; font-size:1.3rem; display:grid; place-items:center; }
@@ -117,6 +124,10 @@
     .ng-k-id { display:flex; align-items:center; gap:14px; }
     .ng-k-av { width:64px; height:64px; flex:0 0 64px; border-radius:50%; display:grid; place-items:center;
       font-size:1.7rem; font-weight:900; background:#fff; color:#0b1220; }
+    .ng-k-av { position:relative; overflow:hidden; }
+    .ng-k-av img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    /* بالصورة يكبر الإطار: البوّاب يقارن الوجه بمن يحمل البطاقة */
+    .ng-k-av.has-photo { width:104px; height:130px; flex-basis:104px; border-radius:18px; border:3px solid #fff; }
     .ng-kiosk.allow .ng-k-av { color:#065f46; }
     .ng-kiosk.deny .ng-k-av { color:#7f1d1d; }
     .ng-k-who { min-width:0; display:flex; flex-direction:column; gap:4px; }
@@ -190,6 +201,7 @@
       </div>
 
       <div id="alertsBox"></div>
+      <div id="noEntryBox"></div>
 
       <div class="ng-sec"><span class="ng-live" aria-hidden="true"></span> السجل الحي <small id="liveNote"></small></div>
       <div class="ui-chips" id="decChips">
@@ -316,9 +328,9 @@
   جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026120404"></script>
-<script src="/js/app.js?v=2026120404"></script>
-<script src="/js/nfc-reader.js?v=2026120404"></script>
+<script src="/js/shared.js?v=2026120405"></script>
+<script src="/js/app.js?v=2026120405"></script>
+<script src="/js/nfc-reader.js?v=2026120405"></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'admin', 'gate'] });
   const IS_GATE = CBS.getPrimaryRole() === 'gate';
@@ -377,6 +389,24 @@
       $('alertsBox').innerHTML = s.alerts.length ? `
         <div class="ng-sec" style="color:var(--danger-text)"><i class="ri-alarm-warning-line"></i> تنبيهات اليوم <small>${s.alerts.length}</small></div>
         <div class="ui-card" style="padding:0;overflow:hidden">${s.alerts.map(e => evRow(e)).join('')}</div>` : '';
+    } catch (e) { if (e.status !== 401) console.warn(e.message); }
+    loadNoEntry();
+  }
+
+  // حضروا محاضرة بالبطاقة ولم يدخلوا من البوابة اليوم: قائمة مراجعة (نحدّثها كل دقيقة على الأكثر)
+  let noEntryAt = 0;
+  async function loadNoEntry() {
+    if (Date.now() - noEntryAt < 60 * 1000) return;
+    noEntryAt = Date.now();
+    try {
+      const r = (await api('/api/nfc/gate/no-entry')).data;
+      $('noEntryBox').innerHTML = r.total ? `
+        <div class="ng-sec" style="color:var(--warning-text, #92400e)"><i class="ri-user-search-line"></i> حضروا محاضرة ولم يدخلوا من البوابة <small>${r.total}</small></div>
+        <p class="ng-sec-note">للمراجعة لا للعقوبة: قد يكون دخل من مدخل آخر أو قبل تشغيل الجهاز. تكرار الاسم نفسه أياماً متتالية هو ما يستحق السؤال.</p>
+        <div class="ui-card" style="padding:0;overflow:hidden">${r.students.map(s => `<div class="ng-ne">
+          <div class="ng-ne-top"><b>${esc(s.name)}${s.studentId ? ` <bdi class="ng-mono" style="font-weight:600;color:var(--text-muted)">${esc(s.studentId)}</bdi>` : ''}</b>
+            <span class="ng-ne-n">${s.lectures.length === 1 ? 'محاضرة واحدة' : s.lectures.length + ' محاضرات'}</span></div>
+          <div class="ng-ne-lec">${s.lectures.map(l => esc((l.subject || 'محاضرة') + ' · ' + fmtTime(l.at))).join('، ')}</div></div>`).join('')}</div>` : '';
     } catch (e) { if (e.status !== 401) console.warn(e.message); }
   }
 
@@ -609,7 +639,15 @@
   function kPersonCard(d) {
     const p = d.person;
     if (!p) return;
-    $('kAv').textContent = initials(p.name);
+    const av = $('kAv');
+    av.textContent = initials(p.name);
+    av.classList.toggle('has-photo', Boolean(p.photo));
+    if (p.photo) {
+      const img = new Image(); img.alt = ''; img.decoding = 'async';
+      img.onerror = () => { img.remove(); av.classList.remove('has-photo'); };
+      img.src = (typeof API_BASE !== 'undefined' ? API_BASE : '') + p.photo;
+      av.appendChild(img);
+    }
     $('kName').textContent = p.name;
     $('kRole').textContent = [ROLE_AR[p.role] || '', p.batch || ''].filter(Boolean).join(' · ');
     const facts = [

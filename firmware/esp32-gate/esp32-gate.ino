@@ -11,6 +11,7 @@
  * المكتبات (Library Manager):
  *   - Adafruit PN532 (ومعها Adafruit BusIO)
  *   - ArduinoJson 7.x
+ *   - (اختياري للشاشة، GATE_TFT=1) TFT_eSPI و TJpg_Decoder — انظر README «الشاشة وصورة الطالب»
  * اللوحة: esp32 by Espressif (الإصدار 3.x)، واختر "ESP32 Dev Module".
  *
  * الإعدادات في config.h (انسخه من config.example.h). التفاصيل في README.md.
@@ -29,7 +30,18 @@
 
 #include "config.h"
 
-#define FIRMWARE_VERSION "gate-1.0.0"
+#define FIRMWARE_VERSION "gate-1.1.0"
+
+#ifndef GATE_TFT
+#define GATE_TFT 0
+#endif
+#ifndef SCREEN_HOLD_MS
+#define SCREEN_HOLD_MS 4000
+#endif
+#if GATE_TFT
+#include <TFT_eSPI.h>
+#include <TJpg_Decoder.h>
+#endif
 
 // PN532 بوضع I2C مع توصيل IRQ و RSTO (أثبت من الاعتماد على I2C وحده)
 #ifndef PIN_PN532_IRQ
@@ -100,16 +112,21 @@ uint32_t nowEpoch() {
 }
 
 /* ───────────── الضوء والصوت والقفل ───────────── */
-void signalAllow() {
+// يفتح فوراً دون انتظار: الشاشة (إن وُجدت) تجلب الصورة والباب مفتوح أصلاً
+void openNow() {
   digitalWrite(PIN_LED_OK, HIGH);
   tone(PIN_BUZZER, 2093, 120);
   if (PIN_RELAY >= 0) {
     digitalWrite(PIN_RELAY, RELAY_ACTIVE_HIGH ? HIGH : LOW);
     relayUntil = millis() + RELAY_OPEN_MS;
   }
-  delay(900);
+}
+void settleAllow(unsigned long since) {
+  long left = 900 - (long)(millis() - since);
+  if (left > 0) delay(left);
   digitalWrite(PIN_LED_OK, LOW);
 }
+void signalAllow() { unsigned long t = millis(); openNow(); settleAllow(t); }
 
 void signalDeny() {
   for (int i = 0; i < 2; i++) {
@@ -131,6 +148,87 @@ void relayTick() {
     relayUntil = 0;
   }
 }
+
+/* ═══════════════ الشاشة (اختيارية) ═══════════════
+   شاشة SPI بدقة 240×320 (ILI9341 أو ST7789). بعد كل مسح: إطار أخضر أو أحمر،
+   وصورة الطالب 120×150 من المنصة ليقارنها الحارس بالوجه. لا نصوص عربية على
+   الشاشة (تحتاج خطوطاً وتشكيلاً لا يتسع لهما المتحكم) — اللون والصورة يكفيان. */
+#if GATE_TFT
+TFT_eSPI tft;
+unsigned long screenUntil = 0;
+
+bool tftOutput(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t *bitmap) {
+  if (y >= tft.height()) return false;
+  tft.pushImage(x, y, w, h, bitmap);
+  return true;
+}
+
+void screenIdle() {
+  tft.fillScreen(TFT_BLACK);
+  // دائرة «قرّب البطاقة» في المنتصف
+  tft.drawCircle(tft.width() / 2, tft.height() / 2, 54, TFT_DARKGREY);
+  tft.drawCircle(tft.width() / 2, tft.height() / 2, 55, TFT_DARKGREY);
+  tft.fillRoundRect(tft.width() / 2 - 22, tft.height() / 2 - 32, 44, 64, 6, TFT_DARKGREY);
+  screenUntil = 0;
+}
+
+void screenBegin() {
+  tft.init();
+  tft.setRotation(0);
+#ifdef PIN_TFT_BL
+  pinMode(PIN_TFT_BL, OUTPUT); digitalWrite(PIN_TFT_BL, HIGH);
+#endif
+  TJpgDec.setJpgScale(1);
+  TJpgDec.setSwapBytes(true);
+  TJpgDec.setCallback(tftOutput);
+  screenIdle();
+}
+
+// يجلب الصورة الصغيرة بالرابط الموقّع ويرسمها في الإطار. لا يعيد المحاولة: الحارس لا ينتظر
+bool drawPhoto(const String &path, int x, int y) {
+  if (!path.length() || WiFi.status() != WL_CONNECTED) return false;
+  HTTPClient http;
+  http.setReuse(true);
+  http.setConnectTimeout(1500);
+  http.setTimeout(1500);
+  if (!http.begin(tls, String(SERVER_URL) + path)) return false;
+  int code = http.GET();
+  int len = http.getSize();
+  bool ok = false;
+  if (code == 200 && len > 0 && len < 40000) {
+    uint8_t *buf = (uint8_t *)malloc(len);
+    if (buf) {
+      int got = http.getStreamPtr()->readBytes(buf, len);
+      if (got == len) ok = TJpgDec.drawJpg(x, y, buf, len) == JDR_OK;
+      free(buf);
+    }
+  }
+  http.end();
+  return ok;
+}
+
+void screenResult(bool allow, const String &photo) {
+  uint16_t c = allow ? TFT_GREEN : TFT_RED;
+  tft.fillScreen(TFT_BLACK);
+  for (int i = 0; i < 10; i++) tft.drawRect(i, i, tft.width() - 2 * i, tft.height() - 2 * i, c);
+  const int px = (tft.width() - 120) / 2, py = 40;
+  if (!drawPhoto(photo, px, py)) {
+    // بلا صورة: رمز كبير (صح أو خطأ) بدل الإطار الفارغ
+    int cx = tft.width() / 2, cy = py + 75;
+    if (allow) { for (int t = -3; t <= 3; t++) { tft.drawLine(cx - 40, cy + t, cx - 10, cy + 30 + t, c); tft.drawLine(cx - 10, cy + 30 + t, cx + 45, cy - 30 + t, c); } }
+    else { for (int t = -3; t <= 3; t++) { tft.drawLine(cx - 35 + t, cy - 35, cx + 35 + t, cy + 35, c); tft.drawLine(cx + 35 + t, cy - 35, cx - 35 + t, cy + 35, c); } }
+  }
+  tft.fillRoundRect(20, tft.height() - 70, tft.width() - 40, 40, 10, c);
+  screenUntil = millis() + SCREEN_HOLD_MS;
+}
+
+void screenTick() {
+  if (screenUntil && (long)(millis() - screenUntil) >= 0) screenIdle();
+}
+#else
+void screenResult(bool, const String &) {}
+void screenTick() {}
+#endif
 
 /* ═══════════════ الشبكة ═══════════════ */
 
@@ -318,7 +416,9 @@ void handleCard(const String &uid) {
     bool ok = !deserializeJson(doc, body) && String(doc["decision"] | "") == "allow";
     Serial.printf("[check] %s → %s (%s) %lums\n", uid.c_str(), ok ? "allow" : "deny",
                   (const char *)(doc["reason"] | "-"), millis() - t0);
-    ok ? signalAllow() : signalDeny();
+    String photo = doc["photo"] | "";
+    if (ok) { unsigned long t = millis(); openNow(); screenResult(true, photo); settleAllow(t); }
+    else { screenResult(false, photo); signalDeny(); }
     return;
   }
   if (code == 401 || code == 404) {
@@ -332,7 +432,8 @@ void handleCard(const String &uid) {
   bool ok = offlineDecision(uid);
   Serial.printf("[offline] %s → %s (code %d)\n", uid.c_str(), ok ? "allow" : "deny", code);
   enqueue(uid, ok);
-  ok ? signalAllow() : signalDeny();
+  if (ok) { unsigned long t = millis(); openNow(); screenResult(true, ""); settleAllow(t); }
+  else { screenResult(false, ""); signalDeny(); }
 }
 
 /* ═══════════════ الإعداد والحلقة ═══════════════ */
@@ -356,6 +457,9 @@ void setup() {
   configTzTime(TZ_POSIX, "pool.ntp.org", "time.google.com");
   wifiTick();
 
+#if GATE_TFT
+  screenBegin();
+#endif
   Wire.begin(PIN_SDA, PIN_SCL);
   nfc.begin();
   uint32_t ver = nfc.getFirmwareVersion();
@@ -373,6 +477,7 @@ void loop() {
   wifiTick();
   timeTick();
   relayTick();
+  screenTick();
 
   uint8_t uidBytes[10];
   uint8_t uidLen = 0;

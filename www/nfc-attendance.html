@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>الحضور بالبطاقة | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026120404">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120404">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120404">
+  <link rel="stylesheet" href="/css/style.css?v=2026120405">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120405">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120405">
   <style>
     .nfc-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
     .nfc-field { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
@@ -48,6 +48,12 @@
     .nfc-flash.show { display:flex; }
     .nfc-flash-av { position:relative; width:56px; height:56px; flex:0 0 56px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.22); }
     .nfc-flash-ini { font-size:1.35rem; font-weight:900; }
+    /* صورة الطالب: أكبر من الأحرف الأولى لأن الغرض أن يقارن الدكتور الوجه بمن أمامه */
+    .nfc-flash-img { display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:inherit; }
+    .nfc-flash.has-photo .nfc-flash-av { width:76px; height:94px; flex-basis:76px; border-radius:16px; }
+    .nfc-flash.has-photo .nfc-flash-img { display:block; }
+    .nfc-flash.has-photo .nfc-flash-ini { visibility:hidden; }
+    .nfc-flash.has-photo .nfc-flash-ic { z-index:1; }
     .nfc-flash-ic { font-size:1.9rem; }
     .nfc-flash.has-name .nfc-flash-ic { position:absolute; bottom:-4px; inset-inline-end:-4px; width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:1rem; background:#fff; }
     .nfc-flash[data-tone="ok"] .nfc-flash-ic { color:var(--success); }
@@ -198,7 +204,7 @@
         <div class="nfc-scan-ic"><i class="ri-rfid-line"></i></div>
         <p id="scanText">اضغط «بدء المسح» ثم قرّب بطاقة الطالب من ظهر الهاتف</p>
         <div class="nfc-flash" id="flash" role="status" aria-live="assertive">
-          <div class="nfc-flash-av"><span class="nfc-flash-ini"></span><i class="nfc-flash-ic"></i></div>
+          <div class="nfc-flash-av"><span class="nfc-flash-ini"></span><img class="nfc-flash-img" alt="" decoding="async"><i class="nfc-flash-ic"></i></div>
           <div class="nfc-flash-body"><b></b><span class="nfc-flash-text"></span><small class="nfc-flash-meta"></small></div>
         </div>
         <div class="ui-seg nfc-hidden" id="dirSeg" style="margin:0 0 12px">
@@ -298,9 +304,9 @@
 </footer>
 
 <script src="/vendor/qrcode.min.js"></script>
-<script src="/js/shared.js?v=2026120404"></script>
-<script src="/js/app.js?v=2026120404"></script>
-<script src="/js/nfc-reader.js?v=2026120404"></script>
+<script src="/js/shared.js?v=2026120405"></script>
+<script src="/js/app.js?v=2026120405"></script>
+<script src="/js/nfc-reader.js?v=2026120405"></script>
 <script>
   CBS.init({ requireRoles: ['doctor', 'dean', 'admin', 'leader'] });
 
@@ -319,7 +325,7 @@
     forbidden: 'لا صلاحية', not_found: 'الجلسة غير موجودة', bad_request: 'بيانات ناقصة', server_error: 'خطأ في الخادم'
   };
   const SRC = { nfc: 'بطاقة', qr: 'QR', manual: 'يدوي', offline_sync: 'بطاقة دون اتصال' };
-  const FLAG = { qr: 'QR', burst: 'مسح متسارع', clock_skew: 'وقت الجهاز مختلف', offline: 'دون اتصال' };
+  const FLAG = { qr: 'QR', burst: 'مسح متسارع', clock_skew: 'وقت الجهاز مختلف', offline: 'دون اتصال', no_gate_entry: 'لم يدخل من البوابة اليوم' };
   const fmtTime = (d) => d ? new Date(d).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : '';
 
   let state = { duration: 15, mode: 'entry', session: null, data: null, filter: 'all', dir: 'in', scanning: false, scanMode: null };
@@ -582,6 +588,10 @@
     el.dataset.tone = tone;
     el.classList.toggle('has-name', Boolean(opts.name));
     el.querySelector('.nfc-flash-ini').textContent = initials(opts.name);
+    const img = el.querySelector('.nfc-flash-img');
+    el.classList.toggle('has-photo', Boolean(opts.photo));
+    if (opts.photo) { img.src = (typeof API_BASE !== 'undefined' ? API_BASE : '') + opts.photo; img.onerror = () => el.classList.remove('has-photo'); }
+    else img.removeAttribute('src');
     el.querySelector('.nfc-flash-ic').className = 'nfc-flash-ic ' + icon;
     el.querySelector('b').textContent = title;
     el.querySelector('.nfc-flash-text').textContent = text || '';
@@ -659,14 +669,14 @@
       const meta = [st?.studentId, fmtTime(Date.now())].filter(Boolean).join(' · ');
       if (r.result === 'accepted') {
         const what = state.dir === 'out' ? 'سُجّل الخروج' : 'تم تسجيل الحضور';
-        flash('ok', st?.name || 'تم التسجيل', what, { name: st?.name, meta });
+        flash('ok', st?.name || 'تم التسجيل', what, { name: st?.name, meta, photo: st?.photo });
         CBSNfc.feedback('ok'); addRecent('ok', st?.name || 'طالب', state.dir === 'out' ? 'خروج' : 'حاضر');
       } else if (r.result === 'duplicate') {
-        flash('dup', st?.name || 'مسجل مسبقاً', 'مسجل مسبقاً في هذه الجلسة', { name: st?.name, meta });
+        flash('dup', st?.name || 'مسجل مسبقاً', 'مسجل مسبقاً في هذه الجلسة', { name: st?.name, meta, photo: st?.photo });
         CBSNfc.feedback('dup'); addRecent('dup', st?.name || 'طالب', 'مكرر');
       } else {
         const why = REASON[r.reason] || r.message || 'مرفوض';
-        flash('bad', st?.name || why, st ? why : 'لم يُسجَّل الحضور', { name: st?.name, meta });
+        flash('bad', st?.name || why, st ? why : 'لم يُسجَّل الحضور', { name: st?.name, meta, photo: st?.photo });
         CBSNfc.feedback('bad'); addRecent('bad', st?.name || why, st ? why : 'رفض');
       }
       applyLocal(r);

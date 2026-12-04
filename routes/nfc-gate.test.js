@@ -13,6 +13,7 @@ const { resetDB, startServer, stopServer, seedUser, getStore } = require("./test
 const gate = require("../utils/nfcGate");
 
 process.env.NFC_ATTENDANCE_ENABLED = "true";
+process.env.NFC_PHOTO_DIR = require("path").join(require("os").tmpdir(), "nfc-photo-test-" + process.pid);
 
 let baseUrl;
 const batchA = "6688f444e444444444444451";
@@ -325,3 +326,101 @@ test.describe("Kiosk, log and summary", () => {
     }
   });
 });
+
+test.describe("Lecture attendance without gate entry", () => {
+  test("report lists lecture taps with no gate entry that day, only when the gate operated", async () => {
+    const nfc = require("../utils/nfc");
+    const NfcSession = mongoose.model("NfcSession");
+    const NfcTap = mongoose.model("NfcTap");
+    const subject = new mongoose.Types.ObjectId();
+    const today = nfc.collegeDate();
+    const s = await NfcSession.create({ subject, doctor: U.docId, date: today, status: "open", closesAt: new Date(Date.now() + 3600e3) });
+    // s2 دخل من البوابة اليوم؛ exp لم يدخل؛ lost سُجّل يدوياً (مستثنى)
+    await NfcTap.create({ session: s._id, user: U.s2Id, method: "nfc", direction: "in", result: "accepted" });
+    await NfcTap.create({ session: s._id, user: U.expId, method: "nfc", direction: "in", result: "accepted" });
+    await NfcTap.create({ session: s._id, user: U.lostId, method: "manual", direction: "in", result: "accepted" });
+    gate.clearEntriesCache();
+
+    let r = await api(`/api/nfc/gate/no-entry?date=${today}`, { token: U.dean });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.strictEqual(r.data.data.operating, true);
+    const ids = r.data.data.students.map(x => x._id);
+    assert.ok(ids.includes(U.expId), "attended without entering");
+    assert.ok(!ids.includes(U.s2Id), "entered through the gate");
+    assert.ok(!ids.includes(U.lostId), "manual marks are excluded");
+    assert.strictEqual(r.data.data.students.find(x => x._id === U.expId).lectures.length, 1);
+
+    // يوم لم تعمل فيه البوابة: لا أحد يُعلَّم
+    const old = await NfcSession.create({ subject, doctor: U.docId, date: "2020-01-02", status: "closed", closesAt: new Date("2020-01-02T10:00:00Z") });
+    await NfcTap.create({ session: old._id, user: U.expId, method: "nfc", direction: "in", result: "accepted" });
+    r = await api("/api/nfc/gate/no-entry?date=2020-01-02", { token: U.dean });
+    assert.strictEqual(r.data.data.operating, false);
+    assert.strictEqual(r.data.data.total, 0);
+
+    assert.strictEqual((await api("/api/nfc/gate/no-entry?date=bad", { token: U.dean })).status, 400);
+    assert.strictEqual((await api("/api/nfc/gate/no-entry", { token: U.s1 })).status, 403);
+  });
+});
+
+test.describe("ID photos", () => {
+  async function pngBlob(w = 300, h = 400) {
+    const { Jimp } = require("jimp");
+    const buf = await new Jimp({ width: w, height: h, color: 0x3366ccff }).getBuffer("image/png");
+    return new Blob([buf], { type: "image/png" });
+  }
+  const upload = async (userId, token, blob) => {
+    const fd = new FormData();
+    if (blob) fd.append("photo", blob, "p.png");
+    const r = await fetch(`${baseUrl}/api/nfc/photos/${userId}`, { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd });
+    return { status: r.status, data: await r.json().catch(() => ({})) };
+  };
+
+  test("only dean/admin set photos; a student cannot set even their own", async () => {
+    assert.strictEqual((await upload(U.s1Id, U.s1, await pngBlob())).status, 403);
+    assert.strictEqual((await upload(U.s1Id, U.doc, await pngBlob())).status, 403);
+    assert.strictEqual((await upload(U.s1Id, U.dean, null)).status, 400);
+    const tiny = await upload(U.s1Id, U.dean, await pngBlob(40, 40));
+    assert.strictEqual(tiny.status, 400, "too small to recognise a face");
+    const notImg = await upload(U.s1Id, U.dean, new Blob([Buffer.from("not an image")], { type: "image/png" }));
+    assert.strictEqual(notImg.status, 400);
+  });
+
+  test("the gate kiosk and the ESP reader get short-lived signed photo links", async () => {
+    const up = await upload(U.s1Id, U.dean, await pngBlob());
+    assert.strictEqual(up.status, 200, JSON.stringify(up.data));
+    const k = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.dean, { uid: UID.s1, direction: "in" });
+    const url = k.data.data.person.photo;
+    assert.match(url, /^\/api\/nfc\/photo\/[a-f0-9]{24}\?s=m&/);
+    let r = await fetch(baseUrl + url);
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.headers.get("content-type"), "image/jpeg");
+    const { Jimp } = require("jimp");
+    const img = await Jimp.read(Buffer.from(await r.arrayBuffer()));
+    assert.deepStrictEqual([img.width, img.height], [360, 450]);
+
+    // رابط معدَّل أو منتهي لا يعمل
+    assert.strictEqual((await fetch(baseUrl + url.replace(/sig=.../, "sig=AAA"))).status, 404);
+    assert.strictEqual((await fetch(baseUrl + url.replace("s=m", "s=s"))).status, 404, "size is part of the signature");
+    assert.strictEqual((await fetch(baseUrl + url.replace(/e=\d+/, "e=1000"))).status, 404);
+
+    // القارئ الثابت: نسخة 120×150 لشاشته
+    const d = await check(U.key, { uid: UID.s1 });
+    assert.match(d.data.photo, /s=s&/);
+    r = await fetch(baseUrl + d.data.photo);
+    const small = await Jimp.read(Buffer.from(await r.arrayBuffer()));
+    assert.deepStrictEqual([small.width, small.height], [120, 150]);
+    // بلا صورة: لا رابط
+    assert.strictEqual((await check(U.key, { uid: UID.s2 })).data.photo, null);
+  });
+
+  test("removing the photo revokes it everywhere", async () => {
+    const before = (await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.dean, { uid: UID.s1 })).data.data.person.photo;
+    const del = await api(`/api/nfc/photos/${U.s1Id}`, { method: "DELETE", token: U.dean });
+    assert.strictEqual(del.status, 200);
+    assert.strictEqual((await fetch(baseUrl + before)).status, 404, "old signed link stops working once the file is gone");
+    const after = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.dean, { uid: UID.s1 });
+    assert.strictEqual(after.data.data.person.photo, null);
+  });
+});
+
+test.after(() => { try { require("fs").rmSync(process.env.NFC_PHOTO_DIR, { recursive: true, force: true }); } catch { /* */ } });

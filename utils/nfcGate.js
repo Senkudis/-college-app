@@ -14,6 +14,7 @@ const crypto = require("crypto");
 const nfc = require("./nfc");
 const NfcCard = require("../models/NfcCard");
 const User = require("../models/User");
+const NfcGateEvent = require("../models/NfcGateEvent");
 
 const KEY_PREFIX = "NR1";
 const CACHE_TTL_MS = 15 * 1000;
@@ -103,7 +104,7 @@ async function lookupCard(uid, now = Date.now()) {
   if (hit && now - hit.at < CACHE_TTL_MS) return hit;
   const card = await NfcCard.findOne({ uid }).select("uid user status expiresAt").lean();
   const user = card
-    ? await User.findById(card.user).select("name roles isActive isPendingRegistration studentId batch").lean()
+    ? await User.findById(card.user).select("name roles isActive isPendingRegistration studentId batch photoAt").lean()
     : null;
   const entry = { at: now, card, user };
   if (cardCache.size >= CACHE_MAX) cardCache.delete(cardCache.keys().next().value);
@@ -179,10 +180,64 @@ function isOnline(reader, now = Date.now()) {
   return Boolean(reader.lastSeenAt) && now - new Date(reader.lastSeenAt).getTime() < ONLINE_WINDOW_MS;
 }
 
+/* ───────────── حدود يوم الكلية (لتقارير اليوم) ───────────── */
+function collegeDayBounds(dateStr) {
+  const [y, m, d] = String(dateStr || "").split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const guess = Date.UTC(y, m - 1, d);
+  let offset = 0;
+  try {
+    const p = new Intl.DateTimeFormat("en-US", {
+      timeZone: process.env.CRON_TZ || "Africa/Khartoum", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date(guess));
+    const g = (t) => Number(p.find(x => x.type === t).value);
+    offset = Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - guess;
+  } catch { /* UTC */ }
+  const start = new Date(guess - offset);
+  return { start, end: new Date(start.getTime() + 24 * 3600 * 1000) };
+}
+
+// آخر عبور مسموح للشخص قبل لحظة معينة (find+limit لا findOne: الترتيب مضمون في كل الحالات)
+async function lastPass(userId, beforeMs = Date.now()) {
+  if (!userId) return null;
+  const list = await NfcGateEvent.find({ user: userId, decision: "allow", at: { $lt: new Date(beforeMs) } })
+    .sort({ at: -1 }).limit(1).select("direction at reader").lean();
+  return list[0] || null;
+}
+
+
+/* ───────────── دخول البوابة في يوم معين (لربطه بحضور المحاضرات) ─────────────
+   operating = هل عملت البوابة ذلك اليوم أصلاً؟ إن لم تعمل لا نُعلِّم أحداً،
+   وإلا صار كل الحاضرين «بلا دخول» يوم تعطّل الجهاز. */
+const entriesCache = new Map(); // key → { at, v }
+async function gateEntriesOn(dateStr, userIds, now = Date.now()) {
+  const ids = [...new Set((userIds || []).map(String))].sort();
+  const empty = { operating: false, entered: new Set() };
+  const b = collegeDayBounds(dateStr);
+  if (!b || !ids.length) return empty;
+  const key = dateStr + "|" + ids.join(",");
+  const hit = entriesCache.get(key);
+  if (hit && now - hit.at < 15 * 1000) return hit.v;
+  const range = { $gte: b.start, $lt: b.end };
+  const operating = (await NfcGateEvent.countDocuments({ at: range })) > 0;
+  let entered = new Set();
+  if (operating) {
+    const ev = await NfcGateEvent.find({ user: { $in: ids }, decision: "allow", direction: "in", at: range }).select("user").lean();
+    entered = new Set(ev.map(e => String(e.user)));
+  }
+  const v = { operating, entered };
+  if (entriesCache.size > 300) entriesCache.clear();
+  entriesCache.set(key, { at: now, v });
+  return v;
+}
+function clearEntriesCache() { entriesCache.clear(); }
+
 module.exports = {
   GATE_REASON_AR, ALERT_REASONS,
   newReaderSecret, buildReaderKey, readerKeyFields, parseReaderKey, secretMatches, newSalt,
   validHours, withinHours, localClock,
   clearCardCache, lookupCard, decide,
-  allowlistHash, buildAllowlist, isOnline
+  allowlistHash, buildAllowlist, isOnline,
+  collegeDayBounds, lastPass, gateEntriesOn, clearEntriesCache
 };

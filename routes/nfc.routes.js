@@ -21,6 +21,8 @@ const { enrolledStudentFilter } = require("../utils/studentCount");
 const { notifyLowAttendance } = require("../utils/attendanceAlerts");
 const nfc = require("../utils/nfc");
 const gate = require("../utils/nfcGate");
+const photos = require("../utils/nfcPhoto");
+const multer = require("multer");
 
 const User = require("../models/User");
 const Subject = require("../models/Subject");
@@ -234,12 +236,13 @@ async function processTap({ session, subject, actor, input = {}, method, knownSt
     if (card.status === "expired" || (card.expiresAt && new Date(card.expiresAt).getTime() < effective)) {
       return reject("expired", { card: card._id, user: card.user });
     }
-    student = await User.findById(card.user).select("name studentId batch roles isActive isPendingRegistration").lean();
+    student = await User.findById(card.user).select("name studentId batch roles isActive isPendingRegistration photoAt").lean();
     if (!student || student.isActive === false || student.isPendingRegistration === true) {
       return reject("inactive_account", { card: card._id, user: card.user });
     }
   }
-  const studentView = { _id: String(student._id), name: student.name, studentId: student.studentId || null };
+  // الصورة تظهر للدكتور عند المسح: إعارة البطاقة تنكشف بنظرة
+  const studentView = { _id: String(student._id), name: student.name, studentId: student.studentId || null, photo: photos.photoUrl(student) };
   if (!isEnrolled(student, subject)) {
     return reject("not_enrolled", { card: card?._id || null, user: student._id }, studentView);
   }
@@ -312,10 +315,23 @@ function buildRoster(session, students, taps) {
   });
 }
 
+/* حاضر بالبطاقة في المحاضرة ولا دخول له من البوابة ذلك اليوم: إشارة مراجعة لا حكم.
+   لا نعلّم أحداً إن لم تعمل البوابة ذلك اليوم (عطل أو لا بوابة أصلاً). التسجيل اليدوي مستثنى. */
+async function markNoGateEntry(session, roster) {
+  const tapped = roster.filter(r => r.inAt && r.source && r.source !== "manual");
+  if (!tapped.length) return;
+  try {
+    const { operating, entered } = await gate.gateEntriesOn(session.date, tapped.map(r => r._id));
+    if (!operating) return;
+    for (const r of tapped) if (!entered.has(r._id)) r.flags.push("no_gate_entry");
+  } catch (e) { console.error("[NFC] gate cross-check failed:", e.message); }
+}
+
 async function sessionPayload(session, subject) {
   const students = await enrolledStudents(subject);
   const taps = await NfcTap.find({ session: session._id }).sort({ receivedAt: -1 }).lean();
   const roster = buildRoster(session, students, taps);
+  await markNoGateEntry(session, roster);
   const present = roster.filter(r => r.status === "present").length;
   const rejected = taps.filter(t => t.result === "rejected");
   const names = new Map(students.map(s => [String(s._id), s.name]));
@@ -671,7 +687,7 @@ router.post("/tap/batch", auth, batchLimiter, async (req, res) => {
 router.post("/checkin", auth, role("student", "leader"), checkinLimiter, async (req, res) => {
   try {
     const { code, pin, client_event_id } = req.body || {};
-    const me = await User.findById(req.user.id).select("name batch isActive isPendingRegistration").lean();
+    const me = await User.findById(req.user.id).select("name studentId batch isActive isPendingRegistration photoAt").lean();
     if (!me || !me.batch) return fail(res, "حسابك غير مربوط بدفعة", 400);
 
     let session = null;
@@ -763,7 +779,7 @@ function cardView(c) {
     entryYear: c.entryYear || null,
     expiresAt: c.expiresAt,
     issuedAt: c.createdAt,
-    user: u ? { _id: String(u._id), name: u.name, email: u.email, studentId: u.studentId || null, batch: u.batch?.name || null } : { _id: sid(c.user) }
+    user: u ? { _id: String(u._id), name: u.name, email: u.email, studentId: u.studentId || null, batch: u.batch?.name || null, photo: photos.photoUrl(u) } : { _id: sid(c.user) }
   };
 }
 
@@ -780,7 +796,7 @@ router.get("/cards", auth, role("dean", "admin"), async (req, res) => {
     const cards = await NfcCard.find(filter).sort({ createdAt: -1 }).limit(500).lean();
     // ربط صريح بدل populate: يعمل بالطريقة نفسها في الإنتاج والاختبارات
     const userIds = [...new Set(cards.map(c => sid(c.user)).filter(Boolean))];
-    const users = new Map((await User.find({ _id: { $in: userIds } }).select("name email studentId batch").lean()).map(u => [String(u._id), u]));
+    const users = new Map((await User.find({ _id: { $in: userIds } }).select("name email studentId batch photoAt").lean()).map(u => [String(u._id), u]));
     const batchNames = await namesById(Batch, [...users.values()].map(u => sid(u.batch)));
     for (const c of cards) {
       const u = users.get(sid(c.user));
@@ -925,6 +941,56 @@ router.post("/cards/:id/replace", auth, role("dean", "admin"), async (req, res) 
     if (err?.code === 11000) return fail(res, "تعارض مع بطاقة قائمة", 409);
     return serverError(res, err, "NFC replace card");
   }
+});
+
+/* ═══════════════ صور الهوية ═══════════════ */
+const photoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: photos.MAX_BYTES, files: 1 },
+  fileFilter: (req, file, cb) => cb(null, /^image\/(jpeg|png)$/.test(file.mimetype))
+}).single("photo");
+
+// العميد/المسؤول يرفع صورة الطالب (من الكاميرا أو ملف). الطالب لا يملك تغيير صورته
+router.post("/photos/:userId", auth, role("dean", "admin"), (req, res, next) => photoUpload(req, res, (err) => {
+  if (err) return fail(res, err.code === "LIMIT_FILE_SIZE" ? "حجم الصورة أكبر من 6MB" : "تعذّر استلام الصورة", 400);
+  next();
+}), async (req, res) => {
+  try {
+    if (!isId(req.params.userId)) return fail(res, "معرّف غير صالح", 400);
+    if (!req.file) return fail(res, "أرفق صورة JPG أو PNG", 400);
+    const user = await User.findOne({ _id: req.params.userId, deletedAt: null }).select("_id name").lean();
+    if (!user) return notFound(res, "المستخدم غير موجود");
+    await photos.savePhoto(user._id, req.file.buffer);
+    const photoAt = new Date();
+    await User.updateOne({ _id: user._id }, { $set: { photoAt } });
+    gate.clearCardCache();
+    await audit(req.user.id, "photo.set", "user", user._id, {});
+    return success(res, { photo: photos.photoUrl({ _id: user._id, photoAt }) }, "تم حفظ الصورة");
+  } catch (err) {
+    if (err?.status === 400) return fail(res, err.message, 400);
+    return serverError(res, err, "NFC photo upload");
+  }
+});
+
+router.delete("/photos/:userId", auth, role("dean", "admin"), async (req, res) => {
+  try {
+    if (!isId(req.params.userId)) return fail(res, "معرّف غير صالح", 400);
+    photos.removePhoto(req.params.userId);
+    await User.updateOne({ _id: req.params.userId }, { $set: { photoAt: null } });
+    gate.clearCardCache();
+    await audit(req.user.id, "photo.remove", "user", req.params.userId, {});
+    return success(res, null, "تم حذف الصورة");
+  } catch (err) { return serverError(res, err, "NFC photo remove"); }
+});
+
+// رابط موقّع قصير العمر: يعمل في <img> وفي قارئ ESP32 بلا ترويسات مصادقة
+router.get("/photo/:id", (req, res) => {
+  const v = photos.verifyUrl(req.params.id, req.query);
+  if (!v) return res.status(404).end();
+  res.set("Cache-Control", `private, max-age=${v.maxAge}`);
+  res.set("X-Content-Type-Options", "nosniff");
+  res.type("jpg");
+  return res.sendFile(v.file, (err) => { if (err && !res.headersSent) res.status(404).end(); });
 });
 
 // الرمز الموقّع لكتابته على بطاقة NTAG (سجل NDEF نصي)
