@@ -41,7 +41,7 @@ const CBS = {
   getPrimaryRole(user = this.getUser()) {
     const roles = user?.roles || [];
     // 'admin' كان ناقصاً هنا فكانت الدالة تعيد null للمسؤول، فتفشل كل الفروع المبنية عليها
-    return ['admin', 'dean', 'doctor', 'leader', 'student'].find(role => roles.includes(role)) || null;
+    return ['admin', 'dean', 'doctor', 'leader', 'student', 'gate'].find(role => roles.includes(role)) || null;
   },
   isAdminLevel(user = this.getUser()) {
     const roles = user?.roles || [];
@@ -130,6 +130,24 @@ const CBS = {
       return false;
     }
     const user = this.getUser();
+
+    /* حساب البوّاب يشغّل الهاتف كقارئ بوابة فقط: أي صفحة أخرى تعيده إلى البوابة. */
+    if (this.getPrimaryRole(user) === 'gate') {
+      const gateOk = ['/nfc-gate.html', '/profile.html', '/privacy.html', '/force-change-password.html', '/404.html', '/offline.html'];
+      if (!gateOk.includes(window.location.pathname)) {
+        this._leavingPage = true;
+        window.location.replace('/nfc-gate.html');
+        return false;
+      }
+      // لا بحث ولا مساعد ذكي: لا شيء في المنصة يخص البوّاب غير البوابة
+      if (!document.getElementById('cbsGateRoleCss')) {
+        const st = document.createElement('style');
+        st.id = 'cbsGateRoleCss';
+        st.textContent = '#globalKedyFab,.kedy-global-fab,.search-open-btn,#headerSearchBtn,#globalSearchOverlay{display:none!important}';
+        document.head.appendChild(st);
+      }
+      return true;
+    }
     const skipBatchPages = [
       '/batch-selector.html', 
       '/manage-batches.html', 
@@ -147,6 +165,8 @@ const CBS = {
       '/student-portfolio.html',
       '/code-lab.html',
       '/privacy.html',
+      '/nfc-gate.html',
+      '/nfc-cards.html',
       '/login.html', 
       '/forgot-password.html',
       '/force-change-password.html',
@@ -170,6 +190,9 @@ const CBS = {
             return true;
           }
         }
+        /* نحفظ الصفحة المقصودة ليعود إليها منتقي الدفعة بعد الاختيار؛
+           كان يرسل دائماً إلى الرئيسية فيبدو أن الزر "رجع لورا". */
+        try { sessionStorage.setItem('cbs_batch_return', window.location.pathname + window.location.search + window.location.hash); } catch (e) {}
         window.location.replace('/batch-selector.html');
         return false;
       }
@@ -229,6 +252,17 @@ const CBS = {
       }
     } catch { /* ignore error during logout */ }
 
+    // إبطال الجلسة على الخادم وحذف كوكي التجديد (لا ننتظر أكثر من 3 ثوانٍ)
+    try {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 3000);
+      await fetch(API_BASE + '/api/auth/logout', {
+        method: 'POST', credentials: 'include', signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: localStorage.getItem('refreshToken') || undefined })
+      });
+      clearTimeout(tm);
+    } catch { /* بلا شبكة: نكمل الخروج محلياً */ }
+
     // Preserve important settings
     const darkMode = localStorage.getItem('darkMode');
     const rememberedEmail = localStorage.getItem('rememberedEmail');
@@ -238,8 +272,10 @@ const CBS = {
     const passPrompted = localStorage.getItem('passkeyPrompted');
     const fcmT = localStorage.getItem('fcm_token');
     const emailHistory = localStorage.getItem('emailHistory');
+    const cookieConsent = localStorage.getItem('cbs_cookie_consent'); // موافقة الجهاز لا الحساب
 
     localStorage.clear();
+    if (cookieConsent) localStorage.setItem('cbs_cookie_consent', cookieConsent);
 
     if (darkMode) localStorage.setItem('darkMode', darkMode);
     if (rememberedEmail) localStorage.setItem('rememberedEmail', rememberedEmail);
@@ -594,7 +630,12 @@ const CBS = {
   async exportPdfWithFeedback(source, options = {}) {
     this.toast('جاري التحضير', 'يتم تجهيز ملف الـ PDF...', 'info', 3000);
     try {
-      const result = await this.exportPdf(source, options);
+      const job = this.exportPdf(source, options);
+      // مؤشر داخل الزر الذي طلب التصدير (التحويل يحدث في الجهاز لا عبر الشبكة)
+      const ae = document.activeElement;
+      const btn = ae && ae.closest && ae.closest('button, .btn, .ui-act');
+      if (btn && this.busyWhile) this.busyWhile(btn, job.catch(() => {}));
+      const result = await job;
       this.toast(
         'تم بنجاح',
         result === 'shared' ? 'اختر أين تحفظ الملف' : 'تم تنزيل الملف',
@@ -1158,9 +1199,10 @@ const CBS = {
         const user = CBS.getUser();
         const isLeader  = user.roles?.includes('leader');
         const isStudent = user.roles?.includes('student');
-        const needsBatch = !isLeader && !isStudent && !CBS.getBatchId();
+        const needsBatch = !isLeader && !isStudent && !user.roles?.includes('gate') && !CBS.getBatchId();
         if (!onSelector && needsBatch) {
           CBS.toast('يرجى تحديد الدفعة أولاً للوصول إلى البيانات', '', 'error');
+          try { sessionStorage.setItem('cbs_batch_return', location.pathname + location.search + location.hash); } catch (e) {}
           setTimeout(() => { location.replace('/batch-selector.html'); }, 2000);
         } else if (!onSelector && res.status === 403) {
           CBS.toast('غير مصرح لك بالوصول لهذا المحتوى أو إجراء هذه العملية في الدفعة الحالية', '', 'error');
@@ -1468,7 +1510,7 @@ const CBS = {
   },
 
   roleLabel(role) {
-    const map = { student: 'طالب', doctor: 'دكتور', leader: 'ليدر', dean: 'عميد', admin: 'مسؤول النظام' };
+    const map = { student: 'طالب', doctor: 'دكتور', leader: 'ليدر', dean: 'عميد', admin: 'مسؤول النظام', gate: 'بوّاب' };
     return map[role] || role;
   },
 
@@ -1696,7 +1738,8 @@ const CBS = {
 
   _bsdGoToSelector() {
     this._bsdClose();
-    window.location.href = '/batch-selector.html';
+    try { sessionStorage.setItem('cbs_batch_return', location.pathname + location.search + location.hash); } catch (e) {}
+    window.location.href = '/batch-selector.html?force=1';
   },
 
   /* ===== Home Navigation ===== */
@@ -1944,6 +1987,11 @@ const CBS = {
         { href: `/manage-attendance.html${bp}`,      icon: 'ri-calendar-check-line', label: 'الحضور' },
         { href: `/quizzes.html${bp}`,                icon: 'ri-question-answer-line', label: 'الاختبارات' },
         { href: `/profile.html${bp}`,                icon: 'ri-user-3-line',        label: 'حسابي' },
+      ];
+    } else if (primaryRole === 'gate') {
+      items = [
+        { href: `/nfc-gate.html`,                    icon: 'ri-door-open-line',     label: 'البوابة' },
+        { href: `/profile.html`,                     icon: 'ri-user-3-line',        label: 'حسابي' },
       ];
     } else if (primaryRole === 'dean' || primaryRole === 'admin') {
       items = [
@@ -4815,4 +4863,76 @@ if (document.readyState === 'loading') {
     CBS.initModalClose();
     showOfflineBanner();
   }
+})();
+
+/* ===== استجابة فورية للمس =====
+   أزرار مثل «حفظ» و«تحميل» لم تكن تُظهر أي أثر حتى يرد الخادم (ثانية أو أكثر
+   على شبكة الهاتف)، فيظن المستخدم أن اللمسة لم تُسجَّل ويضغط مجدداً.
+   1) لحظة اللمس: الزر ينضغط بصرياً (cbs-pressed) ويبقى الأثر 140ms على الأقل
+      حتى تُرى اللمسة السريعة.
+   2) إن بدأ الزر طلباً للخادم واستغرق أكثر من 150ms: يظهر مؤشر تحميل داخله
+      ويُمنع الضغط المكرر حتى يكتمل الطلب. الصفحات التي تعطّل زرها بنفسها
+      (disabled + نص "جاري…") تُترك كما هي. */
+(function () {
+  const PRESSABLE = 'button, .btn, .ui-act, .ui-primary, .ui-chip, [role="button"], a.hm-row, .hm-row[onclick], .bnav-item';
+  const BUSYABLE = 'button, .btn, .ui-act, .ui-primary, a.btn, [role="button"]';
+  let lastBtn = null, lastAt = 0;
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const el = e.target.closest && e.target.closest(PRESSABLE);
+    if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+    el.classList.add('cbs-pressed');
+    const t0 = performance.now();
+    const release = () => {
+      const wait = Math.max(0, 140 - (performance.now() - t0));
+      setTimeout(() => el.classList.remove('cbs-pressed'), wait);
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+  }, { capture: true, passive: true });
+
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest && e.target.closest(BUSYABLE);
+    if (el && el.classList.contains('cbs-busy')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    lastBtn = el || null; lastAt = performance.now();
+  }, true);
+
+  function markBusy(btn, p) {
+    btn._cbsPending = (btn._cbsPending || 0) + 1;
+    const timer = setTimeout(() => {
+      if (!btn._cbsPending || btn.disabled || !btn.isConnected || btn.classList.contains('cbs-busy')) return;
+      if (btn.querySelector('.ri-spin, .spinner, .ri-loader-4-line')) return; // الصفحة أظهرت مؤشرها
+      btn.classList.add('cbs-busy');
+      btn.setAttribute('aria-busy', 'true');
+      const s = document.createElement('span');
+      s.className = 'cbs-spin'; s.setAttribute('aria-hidden', 'true');
+      btn.prepend(s);
+    }, 150);
+    const done = () => {
+      btn._cbsPending = Math.max(0, (btn._cbsPending || 1) - 1);
+      if (btn._cbsPending) return;
+      clearTimeout(timer);
+      btn.classList.remove('cbs-busy');
+      btn.removeAttribute('aria-busy');
+      btn.querySelectorAll(':scope > .cbs-spin').forEach(x => x.remove());
+    };
+    p.then(done, done);
+  }
+
+  // متاحة للصفحات أيضاً: CBS.busyWhile(btn, promise) لعمل طويل لا يمر عبر fetch (تصدير PDF مثلاً)
+  if (typeof CBS !== 'undefined') CBS.busyWhile = (btn, p) => { if (btn && p && p.then) markBusy(btn, Promise.resolve(p)); return p; };
+
+  const nativeFetch = window.fetch && window.fetch.bind(window);
+  if (!nativeFetch) return;
+  window.fetch = function (input, init) {
+    const p = nativeFetch(input, init);
+    // الطلب الذي يبدأ خلال 300ms من الضغط ينسب إلى ذلك الزر
+    if (lastBtn && performance.now() - lastAt < 300 && lastBtn.isConnected) {
+      try { markBusy(lastBtn, p); } catch (e) { /* لا نكسر الطلب أبداً */ }
+    }
+    return p;
+  };
 })();

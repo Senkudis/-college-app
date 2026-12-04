@@ -6,10 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>الرسوم المالية | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026120401">
+  <link rel="stylesheet" href="/css/style.css?v=2026120403">
   
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120401">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120401">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120403">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120403">
   <style>
     .financials-wrap {
       max-width: 1200px;
@@ -808,7 +808,7 @@
         <div style="position:absolute;top:-40px;left:-40px;width:200px;height:200px;background:rgba(255,255,255,0.04);border-radius:50%;pointer-events:none;"></div>
         <div style="position:absolute;bottom:-60px;right:-30px;width:240px;height:240px;background:rgba(255,255,255,0.03);border-radius:50%;pointer-events:none;"></div>
         
-        <button onclick="CBS.closeModal('billingModal')" style="position:absolute;top:20px;right:20px;background:rgba(255,255,255,0.15);border:none;border-radius:50%;width:34px;height:34px;color:white;font-size:1.2rem;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:2;transition:background 0.2s;" aria-label="إغلاق">
+        <button type="button" class="cbs-hero-close" onclick="CBS.closeModal('billingModal')" style="position:absolute;top:20px;right:20px;z-index:2;" aria-label="إغلاق">
           <i class="ri-close-line"></i>
         </button>
 
@@ -901,7 +901,7 @@
           </div>
           <div style="font-size:0.78rem;color:rgba(255,255,255,0.7);margin-top:3px;">سدد ثم ارفع الإيصال للإدارة</div>
         </div>
-        <button onclick="CBS.closeModal('payNowModal')" style="background:rgba(255,255,255,0.15);border:none;border-radius:50%;width:34px;height:34px;color:white;font-size:1.2rem;cursor:pointer;display:flex;align-items:center;justify-content:center;" aria-label="إغلاق">
+        <button type="button" class="cbs-hero-close" onclick="CBS.closeModal('payNowModal')" aria-label="إغلاق">
           <i class="ri-close-line"></i>
         </button>
       </div>
@@ -961,9 +961,9 @@
 
 <div id="toast-container" class="toast-container"></div>
 
-  <script src="/js/shared.js?v=2026120401"></script>
-<script src="/js/app.js?v=2026120401"></script>
-  <script src="/js/socket-client.js?v=2026120401" defer></script>
+  <script src="/js/shared.js?v=2026120403"></script>
+<script src="/js/app.js?v=2026120403"></script>
+  <script src="/js/socket-client.js?v=2026120403" defer></script>
   <script>
   // مبالغ بفواصل الآلاف وبلا ".00" (450,000 بدل 450000.00) — أوضح للقراءة
   function money(v) {

@@ -171,8 +171,8 @@ async function evaluateAndSendSmartNudges(io = null) {
             if (!hasSubmitted) {
               const subName = ass.subject?.name || 'المقرر';
               nudgePayload = {
-                title: `⏰ كيدي يذكّرك: تسليم واجب ${subName}`,
-                message: `يا ${firstName}، باقي أقل من 24 ساعة لتسليم واجب «${ass.title}»! أنجزه الآن واكسب درجاتك 🚀`,
+                title: `كيدي يذكّرك: تسليم واجب ${subName}`,
+                message: `يا ${firstName}، باقي أقل من 24 ساعة لتسليم واجب «${ass.title}»! أنجزه الآن واكسب درجاتك`,
                 url: `/submit-assignment.html?id=${ass._id}`,
                 actionType: 'assignment_deadline'
               };
@@ -195,8 +195,8 @@ async function evaluateAndSendSmartNudges(io = null) {
         if (upcomingQuiz) {
           const subName = upcomingQuiz.subject?.name || 'المادة';
           nudgePayload = {
-            title: `🎯 كيدي: كويز قادم في ${subName}`,
-            message: `يا ${firstName}، استعد لاختبار «${upcomingQuiz.title}»! راجع المفاهيم السريعة واضمن الدرجة الكاملة 💯`,
+            title: `كيدي: كويز قادم في ${subName}`,
+            message: `يا ${firstName}، استعد لاختبار «${upcomingQuiz.title}»! راجع المفاهيم السريعة واضمن الدرجة الكاملة`,
             url: `/quizzes.html`,
             actionType: 'quiz_reminder'
           };
@@ -213,11 +213,11 @@ async function evaluateAndSendSmartNudges(io = null) {
           /* كان النص نفسه حرفياً كل يوم فيتكدّس في القائمة كأنه تكرار.
              نُدوّر بين صيغ مختلفة حسب اليوم. */
           const variants = [
-            { title: `🔥 كيدي: حافظ على ستريك المذاكرة (${streak} أيام)!`,
-              message: `يا ${firstName}، 5 دقائق اليوم في حل كويز أو مراجعة سريعة تحافظ على ستريكك 🦉` },
-            { title: `📚 كيدي: مراجعة سريعة قبل نهاية اليوم؟`,
+            { title: `كيدي: حافظ على ستريك المذاكرة (${streak} أيام)!`,
+              message: `يا ${firstName}، 5 دقائق اليوم في حل كويز أو مراجعة سريعة تحافظ على ستريكك` },
+            { title: `كيدي: مراجعة سريعة قبل نهاية اليوم؟`,
               message: `يا ${firstName}، بطاقات استذكار قليلة الآن تثبّت ما درسته هذا الأسبوع.` },
-            { title: `⏳ كيدي: ستريك ${streak} أيام بانتظارك`,
+            { title: `كيدي: ستريك ${streak} أيام بانتظارك`,
               message: `يا ${firstName}، افتح المنصة دقيقتين وراجع آخر محاضرة لتستمر سلسلتك.` }
           ];
           const v = variants[Math.floor(now.getTime() / 86400000) % variants.length];
@@ -235,15 +235,15 @@ async function evaluateAndSendSmartNudges(io = null) {
         const randomSeed = Math.random();
         if (randomSeed > 0.5) {
           nudgePayload = {
-            title: `💻 كيدي: تحدي برمجي سريع بانتظارك!`,
-            message: `يا ${firstName}، هل جربت كتابة كود اليوم؟ افتح مختبر الأكواد وجرب خوارزمية جديدة مع فحص كيدي الذكي ⚡`,
+            title: `كيدي: تحدي برمجي سريع بانتظارك!`,
+            message: `يا ${firstName}، هل جربت كتابة كود اليوم؟ افتح مختبر الأكواد وجرب خوارزمية جديدة مع فحص كيدي الذكي`,
             url: `/code-lab.html`,
             actionType: 'codelab_challenge'
           };
         } else {
           nudgePayload = {
-            title: `📇 كيدي: وقت تنشيط الذاكرة!`,
-            message: `يا ${firstName}، مراجعة 5 بطاقات استذكار سريعة الآن تثبت معلومات المحاضرات في ذهنك بنسبة 80% 🧠`,
+            title: `كيدي: وقت تنشيط الذاكرة!`,
+            message: `يا ${firstName}، مراجعة 5 بطاقات استذكار سريعة الآن تثبّت معلومات المحاضرات في ذهنك`,
             url: `/flashcards.html`,
             actionType: 'flashcards_review'
           };

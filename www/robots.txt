@@ -28,7 +28,6 @@ Disallow: /past-exams.html
 Disallow: /flashcards.html
 Disallow: /course-surveys.html
 Disallow: /student-portfolio.html
-Disallow: /demo-users.html
 Disallow: /play-store-resizer.html
 
 Sitemap: https://elnasrcsit.website/sitemap.xml

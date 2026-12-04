@@ -1,5 +1,5 @@
 // Service Worker for CBS College LMS — v2.8.0 (Offline + Speed Boost)
-const CACHE_VERSION = 'cbs-v2.8.0.10';
+const CACHE_VERSION = 'cbs-v2.8.0.12';
 const STATIC_CACHE  = CACHE_VERSION + '-static';
 const API_CACHE     = CACHE_VERSION + '-api';
 const FILES_CACHE   = 'cbs-offline-files'; // الثبات للحفاظ على الملفات المحملة يدوياً
@@ -48,7 +48,6 @@ const STATIC_ASSETS = [
   '/welcome.html',
   '/index.html',
   '/assets/logo.png',
-  '/assets/icon.png',
   '/css/style.css',
   '/css/mobile.css',
   '/css/ui.css',            // الطبقة الأخيرة لنظام التصميم — بدونها تفقد الصفحات شكلها بلا نت

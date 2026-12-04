@@ -6,51 +6,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>بطاقات الاستذكار الذكية | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2026120401">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120401">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120401">
+  <link rel="stylesheet" href="/css/style.css?v=2026120403">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120403">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120403">
   <style>
-    .flashcard-scene {
-      perspective: 1200px;
-      margin: 20px auto;
-      max-width: 580px;
-      width: 100%;
-      min-height: 320px;
+    /* الوجهان في خلية الشبكة نفسها: ارتفاع البطاقة = ارتفاع الوجه الأطول.
+       كانا position:absolute فوق صندوق بارتفاع ثابت، فيخرج النص الطويل من
+       البطاقة ويغطي أزرار التقييم (وعلى الهاتف كان الصندوق ينكمش إلى 68px). */
+    .flashcard-scene { perspective:1200px; margin:16px auto; max-width:580px; width:100%; }
+    #flashcardBox {
+      display:grid; position:relative; width:100%; min-height:0; height:auto; padding:0;
+      transform-style:preserve-3d; -webkit-transform-style:preserve-3d;
+      transition:transform .55s cubic-bezier(.4,0,.2,1); cursor:pointer;
+      border-radius:var(--radius-xl); -webkit-tap-highlight-color:transparent; outline-offset:4px;
     }
-    .flashcard-box {
-      width: 100%;
-      min-height: 320px;
-      position: relative;
-      transform-style: preserve-3d;
-      transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-      cursor: pointer;
-      border-radius: var(--radius-xl);
-    }
-    .flashcard-box.flipped {
-      transform: rotateY(180deg);
-    }
+    #flashcardBox.flipped { transform:rotateY(180deg); }
     .flashcard-face {
-      position: absolute;
-      inset: 0;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
-      border-radius: var(--radius-xl);
-      padding: 32px 24px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      box-shadow: 0 12px 36px rgba(0,0,0,0.08);
-      border: 2px solid var(--border);
-      background: var(--bg-card);
+      grid-area:1 / 1; position:relative; min-height:300px;
+      backface-visibility:hidden; -webkit-backface-visibility:hidden;
+      border-radius:var(--radius-xl); padding:22px 20px 18px;
+      display:flex; flex-direction:column; gap:14px;
+      box-shadow:0 10px 30px rgba(0,0,0,.08); border:1.5px solid var(--border); background:var(--bg-card);
     }
-    .flashcard-front {
-      background: linear-gradient(145deg, var(--bg-card), var(--bg-main));
-    }
-    .flashcard-back {
-      transform: rotateY(180deg);
-      background: linear-gradient(145deg, var(--bg-card), var(--primary-light));
-      border-color: var(--primary);
-    }
+    .flashcard-back { transform:rotateY(180deg); border-color:var(--primary); }
+    .fc-face-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .fc-num { font-size:.8rem; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+    @media (prefers-reduced-motion: reduce) { #flashcardBox { transition:none; } }
     .badge-card-type {
       font-size: 0.75rem;
       font-weight: 800;
@@ -64,14 +45,10 @@
       gap: 5px;
     }
     .card-content-text {
-      font-size: 1.15rem;
-      font-weight: 700;
-      line-height: 1.8;
-      color: var(--text-main);
-      text-align: center;
-      margin: auto 0;
-      word-break: break-word;
+      font-size: 1.12rem; font-weight: 700; line-height: 1.85; color: var(--text-main);
+      text-align: center; margin: auto 0; overflow-wrap: anywhere; white-space: pre-line;
     }
+    .card-content-text.long { font-size: 1rem; font-weight: 600; text-align: start; }
     .flip-hint {
       text-align: center;
       font-size: 0.82rem;
@@ -209,25 +186,25 @@
       <div class="flashcard-box" id="flashcardBox" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" onclick="flipCard()">
         <!-- Front -->
         <div class="flashcard-face flashcard-front">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span class="badge-card-type"><i class="ri-question-line"></i> السؤال / المفهوم</span>
-            <span style="font-size:0.8rem; color:var(--text-muted);" id="frontCardNumber">1</span>
+          <div class="fc-face-head">
+            <span class="badge-card-type"><i class="ri-question-line"></i> السؤال</span>
+            <span class="fc-num" id="frontCardNumber">1</span>
           </div>
           <div class="card-content-text" id="cardQuestion">...</div>
           <div class="flip-hint">
-            <i class="ri-repeat-line"></i> انقر على البطاقة لرؤية الإجابة
+            <i class="ri-repeat-line"></i> اضغط على البطاقة لرؤية الإجابة
           </div>
         </div>
 
         <!-- Back -->
         <div class="flashcard-face flashcard-back">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span class="badge-card-type" style="background:var(--success-bg); color:var(--success);"><i class="ri-check-line"></i> الإجابة النموذجية</span>
-            <span style="font-size:0.8rem; color:var(--text-muted);" id="backCardNumber">1</span>
+          <div class="fc-face-head">
+            <span class="badge-card-type" style="background:var(--success-bg); color:var(--success);"><i class="ri-check-line"></i> الإجابة</span>
+            <span class="fc-num" id="backCardNumber">1</span>
           </div>
           <div class="card-content-text" id="cardAnswer">...</div>
           <div class="flip-hint">
-            <i class="ri-check-double-line"></i> قيّم مدى استيعابك للمفهوم:
+            <i class="ri-arrow-down-line"></i> كم كانت سهلة عليك؟
           </div>
         </div>
       </div>
@@ -263,12 +240,10 @@
     <!-- Completion Celebration State -->
     <div id="deckCompletedState" style="display:none; text-align:center; padding:50px 20px; background:var(--bg-card); border-radius:var(--radius-xl); border:2px solid var(--success);">
       <div style="font-size:3.5rem; margin-bottom:12px; color:var(--success);"><i class="ri-checkbox-circle-line"></i></div>
-      <h2 style="font-size:1.4rem; font-weight:800; color:var(--text-main); margin-bottom:8px;">أحسنت! أكملت مراجعة هذه المجموعة</h2>
-      <p style="color:var(--text-muted); font-size:0.92rem; margin-bottom:20px;">
-        تم تسجيل تقدمك وتحديث مواعيد المراجعة التكرارية بنجاح (+15 نقطة نشاط أكاديمي).
-      </p>
+      <h2 style="font-size:1.4rem; font-weight:800; color:var(--text-main); margin-bottom:8px;" id="deckCompletedTitle">أحسنت، أنهيت المراجعة</h2>
+      <p style="color:var(--text-muted); font-size:0.92rem; margin-bottom:20px;" id="deckCompletedText"></p>
       <div style="display:flex; justify-content:center; gap:10px;">
-        <button class="btn btn-outline" onclick="restartDeck()"><i class="ri-refresh-line"></i> إعادة من البداية</button>
+        <button class="btn btn-outline" onclick="restartDeck()"><i class="ri-refresh-line"></i> راجع الكل مرة أخرى</button>
         <button class="btn btn-primary" onclick="location.href='/dashboard.html'"><i class="ri-home-line"></i> العودة للرئيسية</button>
       </div>
     </div>
@@ -295,14 +270,34 @@
   </div>
 </div>
 
-<script src="/js/shared.js?v=2026120401"></script>
-<script src="/js/app.js?v=2026120401"></script>
+<script src="/js/shared.js?v=2026120403"></script>
+<script src="/js/app.js?v=2026120403"></script>
 <script>
   CBS.init({ requireAuth: true });
   const user = CBS.getUser();
-  let currentDeck = [];
+  let currentDeck = [];      // كل بطاقات المجموعة
+  let queue = [];            // ما يُراجع في هذه الجلسة (المستحق فقط)
   let currentCardIndex = 0;
   let isFlipped = false;
+  let deckSubject = null;    // المقرر الذي تُحفظ له مواعيد المراجعة (لا شيء للموضوع اليدوي)
+  let sessionDone = 0;
+
+  /* ===== المراجعة التكرارية (محلياً على الجهاز) =====
+     كانت الأزرار تكتب "إعادة غداً / بعد 3 أيام / بعد 7 أيام" ولا تحفظ شيئاً،
+     فتعود كل البطاقات كل مرة. الآن يُحفظ موعد كل بطاقة ولا تظهر قبل موعدها. */
+  const DAY = 864e5;
+  const RATE_DAYS = { hard: 1, good: 3, easy: 7 };
+  const localDay = (d = new Date()) => d.toLocaleDateString('en-CA');
+  const cardKey = (c) => { let h = 0; const t = c.q + '\u0001' + c.a; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'k' + (h >>> 0).toString(36); };
+  const srLoad = (sid) => { try { return JSON.parse(localStorage.getItem('fc_sr_' + sid) || '{}'); } catch { return {}; } };
+  const srSave = (sid, m) => { try { localStorage.setItem('fc_sr_' + sid, JSON.stringify(m)); } catch {} };
+  const dueCards = (deck, sid) => { const m = srLoad(sid); const now = Date.now(); return deck.filter(c => !m[cardKey(c)] || m[cardKey(c)].due <= now); };
+  function nextDueText(sid) {
+    const m = srLoad(sid); const dues = Object.values(m).map(x => x.due).filter(d => d > Date.now());
+    if (!dues.length) return '';
+    const days = Math.ceil((Math.min(...dues) - Date.now()) / DAY);
+    return days <= 1 ? 'غداً' : days === 2 ? 'بعد يومين' : 'بعد ' + CBS.arCount(days, ['يوم', 'يومين', 'أيام', 'يوماً']);
+  }
 
   async function loadSubjects() {
     try {
@@ -329,11 +324,24 @@
     }
   }
 
+  /* السلسلة تُحسب فعلاً: كانت ثابتة على "1 يوم" وعدّاد اليوم لا يتصفّر أبداً. */
+  function readStats() {
+    let st; try { st = JSON.parse(localStorage.getItem('fc_stats') || '{}'); } catch { st = {}; }
+    const today = localDay(), yesterday = localDay(new Date(Date.now() - DAY));
+    if (st.last !== today && st.last !== yesterday) st.streak = 0;
+    if (st.last !== today) st.today = 0;
+    return { streak: st.streak || 0, today: st.today || 0, last: st.last || null };
+  }
+  function bumpStats() {
+    const st = readStats(), today = localDay();
+    if (st.last !== today) st.streak += 1;
+    st.today += 1; st.last = today;
+    try { localStorage.setItem('fc_stats', JSON.stringify(st)); } catch {}
+  }
   function updateStreakUI() {
-    const streak = parseInt(localStorage.getItem('cbs_flashcard_streak') || '1', 10);
-    const reviewed = parseInt(localStorage.getItem('cbs_flashcard_reviewed_today') || '0', 10);
-    document.getElementById('streakCount').textContent = `${streak} يوم متتالي`;
-    document.getElementById('reviewedToday').textContent = `${reviewed} مراجعة اليوم`;
+    const st = readStats();
+    document.getElementById('streakCount').textContent = st.streak ? CBS.arCount(st.streak, ['يوم واحد متتالٍ', 'يومان متتاليان', 'أيام متتالية', 'يوماً متتالياً']) : 'ابدأ سلسلتك اليوم';
+    document.getElementById('reviewedToday').textContent = st.today ? CBS.arCount(st.today, ['مراجعة واحدة اليوم', 'مراجعتان اليوم', 'مراجعات اليوم', 'مراجعة اليوم']) : 'لا مراجعات اليوم';
   }
 
   async function onSubjectChange() {
@@ -345,7 +353,9 @@
     // Load local stored deck for this subject or generate
     const saved = localStorage.getItem(`deck_${subjectId}`);
     if (saved) {
-      currentDeck = cleanCards(JSON.parse(saved));
+      let parsed = []; try { parsed = JSON.parse(saved); } catch {}
+      currentDeck = cleanCards(parsed);
+      deckSubject = subjectId;
       if (currentDeck.length) startDeck(currentDeck);
       else { localStorage.removeItem(`deck_${subjectId}`); generateAiCards(); }
     } else {
@@ -425,7 +435,8 @@
 
       if (data.success && cards.length > 0) {
         currentDeck = cards;
-        if (subjectId && !manualText) localStorage.setItem(`deck_${subjectId}`, JSON.stringify(currentDeck));
+        deckSubject = subjectId && !manualText ? subjectId : null;
+        if (deckSubject) localStorage.setItem(`deck_${subjectId}`, JSON.stringify(currentDeck));
         CBS.toast(`تم توليد بطاقات المراجعة (${cards.length})`, '', 'success');
         startDeck(currentDeck);
       } else {
@@ -443,8 +454,11 @@
     }
   }
 
-  function startDeck(deck) {
+  function startDeck(deck, { all = false } = {}) {
     if (!deck || !deck.length) return;
+    queue = deckSubject && !all ? dueCards(deck, deckSubject) : deck.slice();
+    sessionDone = 0;
+    if (!queue.length) { completeDeck(true); return; }
     currentCardIndex = 0;
     document.getElementById('deckEmptyState').style.display = 'none';
     document.getElementById('deckCompletedState').style.display = 'none';
@@ -454,28 +468,30 @@
   }
 
   function showCard(idx) {
-    if (idx >= currentDeck.length) {
-      completeDeck();
+    if (idx >= queue.length) {
+      completeDeck(false);
       return;
     }
-    const card = currentDeck[idx];
+    const card = queue[idx];
     isFlipped = false;
     const box = document.getElementById('flashcardBox');
     box.classList.remove('flipped');
 
-    document.getElementById('cardQuestion').textContent = card.q || card.question || '';
-    document.getElementById('cardAnswer').textContent = card.a || card.answer || '';
-    document.getElementById('frontCardNumber').textContent = `${idx + 1} / ${currentDeck.length}`;
-    document.getElementById('backCardNumber').textContent = `${idx + 1} / ${currentDeck.length}`;
+    const q = document.getElementById('cardQuestion'), a = document.getElementById('cardAnswer');
+    q.textContent = card.q; a.textContent = card.a;
+    q.classList.toggle('long', card.q.length > 140); a.classList.toggle('long', card.a.length > 140);
+    document.getElementById('frontCardNumber').textContent = `${idx + 1} / ${queue.length}`;
+    document.getElementById('backCardNumber').textContent = `${idx + 1} / ${queue.length}`;
     document.getElementById('masteryControls').style.display = 'none';
 
     // Progress bar
-    const pct = Math.round(((idx) / currentDeck.length) * 100);
+    const pct = Math.round((idx / queue.length) * 100);
     document.getElementById('deckProgressBar').style.width = `${pct}%`;
-    document.getElementById('deckProgressLabel').textContent = `${idx + 1} / ${currentDeck.length}`;
+    document.getElementById('deckProgressLabel').textContent = `${idx + 1} / ${queue.length}`;
   }
 
   function flipCard() {
+    if (!queue[currentCardIndex] || document.getElementById('flashcardScene').style.display === 'none') return;
     isFlipped = !isFlipped;
     const box = document.getElementById('flashcardBox');
     box.classList.toggle('flipped', isFlipped);
@@ -486,16 +502,25 @@
   }
 
   function rateCard(rating) {
+    const card = queue[currentCardIndex];
+    if (!card || !isFlipped) return;
     CBS.haptic('light');
-    let reviewed = parseInt(localStorage.getItem('cbs_flashcard_reviewed_today') || '0', 10);
-    localStorage.setItem('cbs_flashcard_reviewed_today', String(reviewed + 1));
-    updateStreakUI();
-
+    if (deckSubject) {
+      const m = srLoad(deckSubject);
+      m[cardKey(card)] = { due: Date.now() + RATE_DAYS[rating] * DAY, r: rating };
+      srSave(deckSubject, m);
+    }
+    bumpStats(); updateStreakUI(); sessionDone++;
     currentCardIndex++;
     showCard(currentCardIndex);
   }
 
-  function completeDeck() {
+  function completeDeck(nothingDue) {
+    const next = deckSubject ? nextDueText(deckSubject) : '';
+    document.getElementById('deckCompletedTitle').textContent = nothingDue ? 'لا توجد بطاقات مستحقة الآن' : 'أحسنت، أنهيت المراجعة';
+    document.getElementById('deckCompletedText').textContent = nothingDue
+      ? (next ? `راجعت كل بطاقات هذه المادة. المراجعة القادمة ${next}.` : 'راجعت كل بطاقات هذه المادة.')
+      : `راجعت ${CBS.arCount(sessionDone, ['بطاقة واحدة', 'بطاقتين', 'بطاقات', 'بطاقة'])}.` + (next ? ` المراجعة القادمة ${next}.` : '');
     document.getElementById('flashcardScene').style.display = 'none';
     document.getElementById('masteryControls').style.display = 'none';
     document.getElementById('deckProgressContainer').style.display = 'none';
@@ -504,7 +529,7 @@
   }
 
   function restartDeck() {
-    startDeck(currentDeck);
+    startDeck(currentDeck, { all: true });
   }
 
   function resetScene() {
