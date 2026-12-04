@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>البوابة | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026120403">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120403">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120403">
+  <link rel="stylesheet" href="/css/style.css?v=2026120404">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120404">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120404">
   <style>
     .ng-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
     .ng-hidden { display:none !important; }
@@ -90,6 +90,58 @@
     .ng-k-manual input { flex:1; min-width:0; min-height:46px; border-radius:12px; border:0; padding:0 12px; direction:ltr; font-family:ui-monospace, monospace; text-transform:uppercase; }
     .ng-k-manual button { min-width:56px; border:0; border-radius:12px; background:#fff; color:#0b1220; font-weight:800; }
     .ng-k-note { font-size:.8rem; opacity:.7; max-width:340px; line-height:1.7; }
+
+    /* رأس الشاشة: اسم البوابة والساعة */
+    .ng-k-head { display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-width:0; }
+    .ng-k-head b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:58vw; }
+    #kClock { font-size:.82rem; opacity:.7; font-variant-numeric:tabular-nums; }
+    .ng-k-tools { display:flex; gap:8px; }
+    .ng-kiosk-x { cursor:pointer; transition:background .15s, transform .1s; }
+    .ng-kiosk-x:active { transform:scale(.94); }
+    .ng-kiosk-x[aria-pressed="true"] { background:rgba(255,255,255,.3); }
+
+    /* حالة «جاري التحقق» بين قراءة البطاقة ورد الخادم */
+    .ng-kiosk.busy .ng-ring { border-color:rgba(255,255,255,.5); border-top-color:#fff; animation:ngSpin .8s linear infinite; }
+    .ng-kiosk.busy .ng-ring i { animation:ngSpin .8s linear infinite reverse; }
+    @keyframes ngSpin { to { transform:rotate(360deg); } }
+    .ng-kiosk.allow .ng-ring, .ng-kiosk.deny .ng-ring { animation:ngPop .28s cubic-bezier(.2,.9,.3,1.3); }
+    @keyframes ngPop { from { transform:scale(.82); } to { transform:none; } }
+
+    /* عند ظهور بطاقة الشخص تصغر الحلقة لتتسع الشاشة لبياناته */
+    .ng-kiosk.has-card { justify-content:flex-start; padding-top:calc(84px + env(safe-area-inset-top)); gap:14px; }
+    .ng-kiosk.has-card .ng-ring { width:84px; height:84px; font-size:44px; border-width:4px; }
+    .ng-kiosk.has-card .ng-k-title { font-size:clamp(1.3rem, 5.5vw, 1.8rem); }
+    .ng-k-card { width:min(92vw, 440px); background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.18);
+      border-radius:22px; padding:18px; text-align:start; animation:ngCardIn .25s ease-out; }
+    @keyframes ngCardIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+    .ng-k-id { display:flex; align-items:center; gap:14px; }
+    .ng-k-av { width:64px; height:64px; flex:0 0 64px; border-radius:50%; display:grid; place-items:center;
+      font-size:1.7rem; font-weight:900; background:#fff; color:#0b1220; }
+    .ng-kiosk.allow .ng-k-av { color:#065f46; }
+    .ng-kiosk.deny .ng-k-av { color:#7f1d1d; }
+    .ng-k-who { min-width:0; display:flex; flex-direction:column; gap:4px; }
+    .ng-k-who b { font-size:clamp(1.2rem, 5vw, 1.55rem); font-weight:900; line-height:1.35; overflow-wrap:anywhere; }
+    .ng-k-who span { font-size:.88rem; opacity:.85; }
+    .ng-k-facts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:16px 0 0; }
+    .ng-k-facts div { background:rgba(0,0,0,.16); border-radius:14px; padding:10px 12px; min-width:0; }
+    .ng-k-facts div.wide { grid-column:1 / -1; }
+    .ng-k-facts dt { font-size:.72rem; opacity:.75; margin:0 0 3px; }
+    .ng-k-facts dd { margin:0; font-size:1rem; font-weight:800; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+    .ng-k-facts dd.ltr { direction:ltr; text-align:end; }
+
+    /* آخر المرور (أسفل الشاشة) */
+    .ng-k-recent { position:absolute; bottom:calc(12px + env(safe-area-inset-bottom)); inset-inline:12px; display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
+    .ng-k-recent::-webkit-scrollbar { display:none; }
+    .ng-k-recent span { flex:0 0 auto; display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px;
+      background:rgba(255,255,255,.1); font-size:.76rem; white-space:nowrap; max-width:200px; overflow:hidden; text-overflow:ellipsis; }
+    .ng-k-recent i { font-size:.9rem; }
+    .ng-k-recent .ok i { color:#34d399; }
+    .ng-k-recent .no i { color:#f87171; }
+    .ng-kiosk.has-card .ng-k-recent, .ng-kiosk.has-card #kDirWrap, .ng-kiosk.has-card .ng-k-note { display:none; }
+    @media (max-height:640px) { .ng-k-recent { display:none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .ng-kiosk.busy .ng-ring, .ng-kiosk.busy .ng-ring i, .ng-kiosk.allow .ng-ring, .ng-kiosk.deny .ng-ring, .ng-k-card, .ng-kiosk.idle .ng-ring { animation:none; }
+    }
   </style>
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
@@ -230,10 +282,23 @@
 
 <!-- الهاتف كبوابة -->
 <div class="ng-kiosk idle ng-hidden" id="kiosk" role="dialog" aria-modal="true" aria-label="وضع البوابة">
-  <div class="ng-kiosk-top"><b id="kReader"></b><button type="button" class="ng-kiosk-x" onclick="stopKiosk()" aria-label="إغلاق وضع البوابة"><i class="ri-close-line"></i></button></div>
+  <div class="ng-kiosk-top">
+    <div class="ng-k-head"><b id="kReader"></b><span id="kClock"></span></div>
+    <div class="ng-k-tools">
+      <button type="button" class="ng-kiosk-x" id="kSoundBtn" onclick="kToggleSound()" aria-label="كتم الصوت"><i class="ri-volume-up-line"></i></button>
+      <button type="button" class="ng-kiosk-x" onclick="stopKiosk()" aria-label="إغلاق وضع البوابة"><i class="ri-close-line"></i></button>
+    </div>
+  </div>
   <div class="ng-ring"><i class="ri-rfid-line" id="kIcon"></i></div>
-  <div class="ng-k-title" id="kTitle">قرّب بطاقتك</div>
+  <div class="ng-k-title" id="kTitle" role="status" aria-live="assertive">قرّب بطاقتك</div>
   <div class="ng-k-sub" id="kSub"></div>
+  <div class="ng-k-card ng-hidden" id="kCard">
+    <div class="ng-k-id">
+      <div class="ng-k-av" id="kAv" aria-hidden="true"></div>
+      <div class="ng-k-who"><b id="kName"></b><span id="kRole"></span></div>
+    </div>
+    <dl class="ng-k-facts" id="kFacts"></dl>
+  </div>
   <div class="ng-hidden" id="kDirWrap">
     <button type="button" class="ng-k-dir" id="kDir" data-dir="in" aria-describedby="kDirHint"><i class="ri-login-box-line" id="kDirIcon"></i><span id="kDirLabel">دخول</span><i class="ri-lock-line"></i></button>
     <div class="ng-k-dir-hint" id="kDirHint">للتغيير: اضغط مطولاً</div>
@@ -243,6 +308,7 @@
     <button type="submit">فحص</button>
   </form>
   <div class="ng-k-note" id="kNote"></div>
+  <div class="ng-k-recent ng-hidden" id="kRecent" aria-label="آخر المرور"></div>
 </div>
 
 <div id="toast-container"></div>
@@ -250,9 +316,9 @@
   جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026120403"></script>
-<script src="/js/app.js?v=2026120403"></script>
-<script src="/js/nfc-reader.js?v=2026120403"></script>
+<script src="/js/shared.js?v=2026120404"></script>
+<script src="/js/app.js?v=2026120404"></script>
+<script src="/js/nfc-reader.js?v=2026120404"></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'admin', 'gate'] });
   const IS_GATE = CBS.getPrimaryRole() === 'gate';
@@ -514,11 +580,68 @@
 
   function kState(state, title, sub, icon) {
     const k = $('kiosk');
-    k.classList.remove('idle', 'allow', 'deny'); k.classList.add(state);
+    k.classList.remove('idle', 'allow', 'deny', 'busy', 'has-card'); k.classList.add(state);
     $('kTitle').textContent = title; $('kSub').textContent = sub || '';
     $('kIcon').className = icon;
+    show('kCard', false);
   }
   function kIdle() { kState('idle', 'قرّب بطاقتك', kReader ? DIR[kReader.direction === 'both' ? kDir : kReader.direction] : '', 'ri-rfid-line'); }
+
+  const ROLE_AR = { student: 'طالب', leader: 'ليدر', doctor: 'عضو هيئة تدريس', dean: 'عميد', admin: 'مسؤول النظام', gate: 'بوّاب' };
+  const clock = (d) => new Date(d).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+  function sinceText(at) {
+    const d = new Date(at), now = new Date();
+    const mins = Math.round((now - d) / 60000);
+    if (mins < 1) return 'قبل لحظات';
+    if (mins < 60) return `قبل ${mins} دقيقة`;
+    const sameDay = d.toDateString() === now.toDateString();
+    if (sameDay) return 'اليوم ' + clock(d);
+    const y = new Date(now); y.setDate(y.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'أمس ' + clock(d);
+    return d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' }) + ' ' + clock(d);
+  }
+  const initials = (name) => {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return parts.length ? (parts[0][0] + (parts[1] ? parts[1][0] : '')) : '؟';
+  };
+
+  // بطاقة الشخص بعد المسح: من هو، ورقمه، ودفعته، ومتى مرّ آخر مرة
+  function kPersonCard(d) {
+    const p = d.person;
+    if (!p) return;
+    $('kAv').textContent = initials(p.name);
+    $('kName').textContent = p.name;
+    $('kRole').textContent = [ROLE_AR[p.role] || '', p.batch || ''].filter(Boolean).join(' · ');
+    const facts = [
+      ['الرقم الجامعي', p.studentId || '—', 'ltr'],
+      [d.decision === 'allow' ? 'وقت ' + (DIR[d.direction] || 'المرور') : 'وقت المحاولة', clock(Date.now()), 'ltr']
+    ];
+    if (d.lastPass) facts.push([`آخر ${DIR[d.lastPass.direction] || 'مرور'}`, sinceText(d.lastPass.at) + (d.lastPass.sameReader ? '' : ' · بوابة أخرى'), '', 'wide']);
+    else facts.push(['آخر مرور', 'أول مرور مسجّل', '', 'wide']);
+    $('kFacts').innerHTML = facts.map(f => `<div class="${f[3] || ''}"><dt>${esc(f[0])}</dt><dd class="${f[2]}">${esc(f[1])}</dd></div>`).join('');
+    show('kCard', true);
+    $('kiosk').classList.add('has-card');
+  }
+
+  // شريط آخر المرور (للبوّاب): آخر 6 محاولات في هذه الجلسة فقط، في الذاكرة
+  let kRecent = [];
+  function kAddRecent(d) {
+    const who = d.person?.name ? d.person.name.split(/\s+/).slice(0, 2).join(' ') : (d.uidSuffix ? 'بطاقة …' + d.uidSuffix : 'غير معروف');
+    kRecent.unshift({ ok: d.decision === 'allow', who, dir: d.direction, at: Date.now() });
+    kRecent = kRecent.slice(0, 6);
+    $('kRecent').innerHTML = kRecent.map(r => `<span class="${r.ok ? 'ok' : 'no'}"><i class="${r.ok ? 'ri-checkbox-circle-fill' : 'ri-close-circle-fill'}"></i>${esc(r.who)} · ${esc(r.ok ? (DIR[r.dir] || '') : 'رفض')} ${clock(r.at)}</span>`).join('');
+    show('kRecent', kRecent.length > 0);
+  }
+
+  let kClockTimer = null;
+  function kTick() { $('kClock').textContent = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+  function kSyncSoundBtn() {
+    const on = CBSNfc.soundOn();
+    $('kSoundBtn').innerHTML = `<i class="${on ? 'ri-volume-up-line' : 'ri-volume-mute-line'}"></i>`;
+    $('kSoundBtn').setAttribute('aria-label', on ? 'كتم الصوت' : 'تشغيل الصوت');
+    $('kSoundBtn').setAttribute('aria-pressed', on ? 'false' : 'true');
+  }
+  function kToggleSound() { CBSNfc.setSound(!CBSNfc.soundOn()); kSyncSoundBtn(); if (CBSNfc.soundOn()) CBSNfc.feedback('ok'); }
 
   async function startKiosk(id) {
     kReader = readers.find(x => x._id === id); if (!kReader) return;
@@ -529,6 +652,9 @@
     const k = $('kiosk');
     if (k.parentElement !== document.body) document.body.appendChild(k);
     show('kiosk', true); document.body.style.overflow = 'hidden';
+    CBSNfc.unlock(); kSyncSoundBtn();
+    kRecent = []; show('kRecent', false);
+    kTick(); clearInterval(kClockTimer); kClockTimer = setInterval(kTick, 1000);
     kIdle();
     const info = await CBSNfc.detect();
     if (info.mode !== 'none' && info.ready) {
@@ -548,24 +674,30 @@
   async function kioskCheck({ uid, token }) {
     if (kBusy || !kReader) return;
     kBusy = true; clearTimeout(kResetTimer);
+    // تظهر فوراً حتى لا يسحب الطالب بطاقته ظناً أنها لم تُقرأ
+    kState('busy', 'جاري التحقق…', 'لا تُبعد البطاقة', 'ri-rfid-line');
+    let hold = 2600;
     try {
       const d = (await api(`/api/nfc/readers/${kReader._id}/kiosk-check`, 'POST', { uid, token, direction: kDir })).data;
       const allow = d.decision === 'allow';
-      CBSNfc.feedback(allow);
-      if (allow) kState('allow', d.person?.name || 'مسموح', `${DIR[d.direction] || ''}${d.person?.studentId ? ' · ' + d.person.studentId : ''}`, d.direction === 'out' ? 'ri-logout-box-r-line' : 'ri-check-line');
-      else kState('deny', d.message, d.person?.name || (d.uidSuffix ? `البطاقة المنتهية بـ ${d.uidSuffix}` : ''), 'ri-close-line');
+      CBSNfc.feedback(allow ? 'ok' : 'bad');
+      if (allow) kState('allow', `مسموح · ${DIR[d.direction] || ''}`, d.person ? '' : 'أهلاً', d.direction === 'out' ? 'ri-logout-box-r-line' : 'ri-check-line');
+      else kState('deny', d.message, d.person ? '' : (d.uidSuffix ? `البطاقة المنتهية بـ ${d.uidSuffix}` : ''), 'ri-close-line');
+      kPersonCard(d);
+      kAddRecent(d);
+      hold = d.person ? (allow ? 3200 : 4200) : 2800;
       $('kUid').value = '';
     } catch (e) {
-      CBSNfc.feedback(false);
+      CBSNfc.feedback('bad');
       kState('deny', 'تعذّر الفحص', e.message, 'ri-wifi-off-line');
     } finally {
       kBusy = false;
-      kResetTimer = setTimeout(kIdle, 2600);
+      kResetTimer = setTimeout(kIdle, hold);
     }
   }
 
   async function stopKiosk() {
-    clearTimeout(kResetTimer);
+    clearTimeout(kResetTimer); clearInterval(kClockTimer);
     await CBSNfc.stop().catch(() => {});
     show('kiosk', false); document.body.style.overflow = '';
     try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* ignore */ }

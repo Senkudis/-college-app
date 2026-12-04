@@ -70,8 +70,16 @@
     } catch { return null; }
   }
 
-  async function start(onTag, onError) {
+  async function start(onTagRaw, onError) {
     await stop();
+    unlock();
+    lastTag = { key: '', at: 0 };
+    // كل قراءة: تجاهل التكرار، ثم نقرة واهتزاز فوريان، ثم تسليمها للصفحة
+    const onTag = (tag) => {
+      if (!fresh(tag)) return;
+      if (tag.uid || tag.token) tap();
+      onTagRaw(tag);
+    };
     const plugin = native();
     if (plugin) {
       const handle = await plugin.addListener('tag', (t) => {
@@ -122,26 +130,72 @@
     if (plugin) { try { await plugin.openSettings(); } catch { /* ignore */ } }
   }
 
-  /* ───── صوت قصير واهتزاز للنتيجة (بلا ملفات صوتية) ───── */
+  /* ───── الصوت والاهتزاز (بلا ملفات صوتية) ─────
+     1) tap()       لحظة اكتشاف البطاقة، قبل رد الخادم: نقرة خفيفة واهتزاز قصير
+                    حتى يعرف الطالب فوراً أن الهاتف قرأ بطاقته.
+     2) feedback()  النتيجة: نغمتان صاعدتان للقبول، نغمة واحدة للمكرر، نغمتان هابطتان للرفض.
+     المتصفح لا يسمح بالصوت قبل أول لمسة للشاشة، فنفتح سياق الصوت عند أول لمسة
+     (زر «بدء المسح» أو «تشغيل البوابة»). المستخدم يكتم الصوت من setSound(false). */
   let audioCtx = null;
-  function feedback(ok) {
+  const SOUND_KEY = 'cbs_nfc_sound';
+  const soundOn = () => { try { return localStorage.getItem(SOUND_KEY) !== '0'; } catch { return true; } };
+  function setSound(on) { try { localStorage.setItem(SOUND_KEY, on ? '1' : '0'); } catch { /* ignore */ } if (on) unlock(); }
+
+  function unlock() {
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      const o = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      o.type = 'sine';
-      o.frequency.value = ok ? 1046 : 220;
-      g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + (ok ? 0.15 : 0.35));
-      o.connect(g); g.connect(audioCtx.destination);
-      o.start(); o.stop(audioCtx.currentTime + (ok ? 0.16 : 0.36));
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    } catch { /* بلا صوت */ }
+  }
+  ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, unlock, { capture: true, passive: true }));
+
+  function tone(freq, start, dur, vol, type) {
+    const t0 = audioCtx.currentTime + start;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function play(notes) {
+    if (!soundOn()) return;
+    try {
+      unlock();
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      notes.forEach(n => tone(n[0], n[1], n[2], n[3], n[4]));
     } catch { /* الصوت اختياري */ }
-    try { navigator.vibrate && navigator.vibrate(ok ? 40 : [80, 60, 80]); } catch { /* ignore */ }
+  }
+  function buzz(pattern) { try { navigator.vibrate && navigator.vibrate(pattern); } catch { /* ignore */ } }
+
+  function tap() {
+    buzz(18);
+    play([[1760, 0, 0.045, 0.05, 'triangle']]);
+  }
+
+  // result: 'ok' | 'dup' | 'bad' (أو true/false للتوافق مع الصفحات القديمة)
+  function feedback(result) {
+    const r = result === true ? 'ok' : result === false ? 'bad' : result;
+    if (r === 'ok') { buzz(35); play([[880, 0, 0.09, 0.08], [1318, 0.085, 0.14, 0.08]]); }
+    else if (r === 'dup') { buzz([20, 50, 20]); play([[988, 0, 0.12, 0.06]]); }
+    else { buzz([70, 50, 70]); play([[392, 0, 0.13, 0.07, 'triangle'], [262, 0.14, 0.2, 0.07, 'triangle']]); }
+  }
+
+  /* نفس البطاقة تُقرأ أكثر من مرة إذا بقيت قريبة من الهاتف: نتجاهل التكرار خلال ثانيتين */
+  let lastTag = { key: '', at: 0 };
+  function fresh(tag) {
+    const key = tag.token || tag.uid || '';
+    const now = Date.now();
+    if (key && key === lastTag.key && now - lastTag.at < 2000) { lastTag.at = now; return false; }
+    lastTag = { key, at: now };
+    return true;
   }
 
   /* هل الميزة مفعّلة على الخادم؟ (CBS.nfcEnabled في app.js) */
   const serverEnabled = (opts) => typeof CBS !== 'undefined' && typeof CBS.nfcEnabled === 'function' ? CBS.nfcEnabled(opts) : Promise.resolve(false);
 
-  window.CBSNfc = { detect, start, stop, openSettings, normalizeUid, feedback, isIOS, serverEnabled };
+  window.CBSNfc = { detect, start, stop, openSettings, normalizeUid, feedback, tap, unlock, soundOn, setSound, isIOS, serverEnabled };
 })();

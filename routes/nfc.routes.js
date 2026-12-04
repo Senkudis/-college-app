@@ -234,12 +234,12 @@ async function processTap({ session, subject, actor, input = {}, method, knownSt
     if (card.status === "expired" || (card.expiresAt && new Date(card.expiresAt).getTime() < effective)) {
       return reject("expired", { card: card._id, user: card.user });
     }
-    student = await User.findById(card.user).select("name batch roles isActive isPendingRegistration").lean();
+    student = await User.findById(card.user).select("name studentId batch roles isActive isPendingRegistration").lean();
     if (!student || student.isActive === false || student.isPendingRegistration === true) {
       return reject("inactive_account", { card: card._id, user: card.user });
     }
   }
-  const studentView = { _id: String(student._id), name: student.name };
+  const studentView = { _id: String(student._id), name: student.name, studentId: student.studentId || null };
   if (!isEnrolled(student, subject)) {
     return reject("not_enrolled", { card: card?._id || null, user: student._id }, studentView);
   }

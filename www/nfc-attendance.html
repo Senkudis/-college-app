@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>الحضور بالبطاقة | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026120403">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120403">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120403">
+  <link rel="stylesheet" href="/css/style.css?v=2026120404">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120404">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120404">
   <style>
     .nfc-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
     .nfc-field { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
@@ -40,16 +40,51 @@
     .nfc-scan p { margin:0 0 12px; font-size:.9rem; color:var(--text-muted); line-height:1.7; }
     .nfc-scan .ui-primary { width:100%; min-height:52px; font-size:1rem; }
 
-    .nfc-flash { display:none; margin-top:12px; border-radius:16px; padding:16px; align-items:center; gap:12px; animation:nfcIn .18s ease-out; }
+    /* نتيجة المسح: بطاقة الطالب (الأحرف الأولى، الاسم، الرقم، الوقت) */
+    .nfc-flash { display:none; margin:0 0 12px; border-radius:16px; padding:14px 16px; align-items:center; gap:14px; text-align:start; min-height:88px; animation:nfcIn .18s ease-out; }
+    /* النتيجة تحل محل أيقونة القارئ داخل مربع المسح: تبقى أمام عين الدكتور ولا يغطيها الشريط السفلي */
+    .nfc-scan.has-result .nfc-scan-ic, .nfc-scan.has-result #scanText { display:none; }
+    body.nfc-scanning #globalKedyFab, body.nfc-scanning .kedy-global-fab { display:none !important; }
     .nfc-flash.show { display:flex; }
-    .nfc-flash i { font-size:2rem; }
-    .nfc-flash b { display:block; font-size:1.1rem; }
-    .nfc-flash span { font-size:.85rem; opacity:.9; }
+    .nfc-flash-av { position:relative; width:56px; height:56px; flex:0 0 56px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.22); }
+    .nfc-flash-ini { font-size:1.35rem; font-weight:900; }
+    .nfc-flash-ic { font-size:1.9rem; }
+    .nfc-flash.has-name .nfc-flash-ic { position:absolute; bottom:-4px; inset-inline-end:-4px; width:24px; height:24px; border-radius:50%; display:grid; place-items:center; font-size:1rem; background:#fff; }
+    .nfc-flash[data-tone="ok"] .nfc-flash-ic { color:var(--success); }
+    .nfc-flash[data-tone="bad"] .nfc-flash-ic { color:var(--danger); }
+    .nfc-flash:not(.has-name) .nfc-flash-ic { color:inherit !important; background:none !important; }
+    .nfc-flash:not(.has-name) .nfc-flash-ini { display:none; }
+    .nfc-flash-body { min-width:0; flex:1; }
+    .nfc-flash-body b { display:block; font-size:1.15rem; font-weight:900; line-height:1.35; overflow-wrap:anywhere; }
+    .nfc-flash-text { display:block; font-size:.88rem; opacity:.92; margin-top:2px; }
+    .nfc-flash-meta { display:block; font-size:.78rem; opacity:.8; margin-top:4px; font-variant-numeric:tabular-nums; }
+    .nfc-flash-meta:empty { display:none; }
     .nfc-flash[data-tone="ok"] { color:#fff; background:var(--success); }
     .nfc-flash[data-tone="dup"] { color:var(--primary-text); background:var(--primary-light); }
+    .nfc-flash[data-tone="dup"] .nfc-flash-av { background:var(--bg-card); }
     .nfc-flash[data-tone="bad"] { color:#fff; background:var(--danger); }
     .nfc-flash[data-tone="queued"] { color:var(--warning-text); background:var(--warning-bg); }
-    @keyframes nfcIn { from { transform:scale(.96); opacity:.4; } to { transform:none; opacity:1; } }
+    .nfc-flash[data-tone="queued"] .nfc-flash-av { background:var(--bg-card); }
+    .nfc-flash[data-tone="reading"] { color:var(--text-main); background:var(--bg-hover); }
+    .nfc-flash[data-tone="reading"] .nfc-flash-av { background:var(--bg-card); }
+    .nfc-flash[data-tone="reading"] .nfc-flash-ic { animation:spin .8s linear infinite; color:var(--primary); }
+    @keyframes nfcIn { from { transform:scale(.97); opacity:.5; } to { transform:none; opacity:1; } }
+
+    /* آخر المسح في هذه الجلسة (على هذا الجهاز) */
+    .nfc-recent { display:flex; flex-direction:column; gap:6px; margin-top:10px; }
+    .nfc-recent-row { display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:12px; background:var(--bg-hover); font-size:.85rem; color:var(--text-main); }
+    .nfc-recent-row i { font-size:1.1rem; flex-shrink:0; }
+    .nfc-recent-row .ok { color:var(--success); }
+    .nfc-recent-row .dup { color:var(--primary); }
+    .nfc-recent-row .bad { color:var(--danger); }
+    .nfc-recent-row .queued { color:var(--warning); }
+    .nfc-recent-row span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
+    .nfc-recent-row small { color:var(--text-muted); font-variant-numeric:tabular-nums; flex-shrink:0; }
+    .nfc-scan-tools { display:flex; justify-content:center; gap:8px; margin-top:8px; }
+    .nfc-sound { display:inline-flex; align-items:center; gap:6px; border:0; background:none; color:var(--text-muted); font:inherit; font-size:.82rem; font-weight:700; padding:6px 10px; border-radius:10px; cursor:pointer; }
+    .nfc-sound:hover { background:var(--bg-hover); }
+    .nfc-sound i { font-size:1.05rem; }
+    @media (prefers-reduced-motion: reduce) { .nfc-flash, .nfc-flash[data-tone="reading"] .nfc-flash-ic { animation:none; } }
 
     .nfc-offline { display:none; align-items:center; gap:10px; margin-top:12px; padding:10px 14px; border-radius:12px; color:var(--warning-text); background:var(--warning-bg); font-size:.86rem; font-weight:700; }
     .nfc-offline.show { display:flex; }
@@ -162,15 +197,22 @@
       <div class="nfc-scan" id="scanBox">
         <div class="nfc-scan-ic"><i class="ri-rfid-line"></i></div>
         <p id="scanText">اضغط «بدء المسح» ثم قرّب بطاقة الطالب من ظهر الهاتف</p>
+        <div class="nfc-flash" id="flash" role="status" aria-live="assertive">
+          <div class="nfc-flash-av"><span class="nfc-flash-ini"></span><i class="nfc-flash-ic"></i></div>
+          <div class="nfc-flash-body"><b></b><span class="nfc-flash-text"></span><small class="nfc-flash-meta"></small></div>
+        </div>
         <div class="ui-seg nfc-hidden" id="dirSeg" style="margin:0 0 12px">
           <button type="button" class="active" data-dir="in">تسجيل الدخول</button>
           <button type="button" data-dir="out">تسجيل الخروج</button>
         </div>
         <button type="button" class="ui-primary" id="scanBtn" onclick="toggleScan()"><i class="ri-play-line"></i> بدء المسح</button>
         <button type="button" class="ui-act nfc-hidden" id="nfcSettingsBtn" style="margin-top:8px;width:100%" onclick="CBSNfc.openSettings()"><i class="ri-settings-3-line"></i> فتح إعدادات NFC</button>
+        <div class="nfc-scan-tools">
+          <button type="button" class="nfc-sound" id="soundBtn" onclick="toggleSound()"></button>
+        </div>
       </div>
 
-      <div class="nfc-flash" id="flash" role="status" aria-live="assertive"><i></i><div><b></b><span></span></div></div>
+      <div class="nfc-recent nfc-hidden" id="recentTaps" aria-label="آخر المسح"></div>
 
       <div class="nfc-offline" id="offlineBar" role="status">
         <i class="ri-wifi-off-line"></i><span id="offlineText"></span>
@@ -256,9 +298,9 @@
 </footer>
 
 <script src="/vendor/qrcode.min.js"></script>
-<script src="/js/shared.js?v=2026120403"></script>
-<script src="/js/app.js?v=2026120403"></script>
-<script src="/js/nfc-reader.js?v=2026120403"></script>
+<script src="/js/shared.js?v=2026120404"></script>
+<script src="/js/app.js?v=2026120404"></script>
+<script src="/js/nfc-reader.js?v=2026120404"></script>
 <script>
   CBS.init({ requireRoles: ['doctor', 'dean', 'admin', 'leader'] });
 
@@ -393,6 +435,8 @@
 
   function backToSetup() {
     stopScan();
+    clearTimeout(refreshSoon);
+    recentTaps = []; show('recentTaps', false);
     hideQr();
     state.session = null; state.data = null;
     history.replaceState(null, '', location.pathname);
@@ -506,7 +550,7 @@
     try {
       const mode = await CBSNfc.start(onTag, (err) => flash('bad', 'تعذّرت القراءة', err.message));
       state.scanning = true;
-      $('scanBox').classList.add('is-on');
+      $('scanBox').classList.add('is-on'); document.body.classList.add('nfc-scanning');
       $('scanBtn').innerHTML = '<i class="ri-pause-line"></i> إيقاف المسح';
       $('scanText').textContent = mode === 'native' ? 'جاهز — قرّب البطاقة من ظهر الهاتف' : 'جاهز — قرّب البطاقة (Chrome يقرأ بطاقات NDEF فقط)';
     } catch (e) {
@@ -518,30 +562,88 @@
   async function stopScan() {
     state.scanning = false;
     await CBSNfc.stop().catch(() => {});
-    $('scanBox').classList.remove('is-on');
+    $('scanBox').classList.remove('is-on', 'has-result'); document.body.classList.remove('nfc-scanning');
+    $('flash').classList.remove('show'); clearTimeout(flashTimer);
     $('scanBtn').innerHTML = '<i class="ri-play-line"></i> بدء المسح';
     $('scanText').textContent = 'اضغط «بدء المسح» ثم قرّب بطاقة الطالب من ظهر الهاتف';
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.session) refresh().catch(() => {}); });
 
+  const initials = (name) => {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return parts.length ? (parts[0][0] + (parts[1] ? parts[1][0] : '')) : '';
+  };
+
   let flashTimer = null;
-  function flash(tone, title, text) {
+  // opts: { name, meta } — إن وُجد الاسم تظهر الأحرف الأولى وعلامة الحالة على زاويتها
+  function flash(tone, title, text, opts = {}) {
     const el = $('flash');
-    const icon = { ok: 'ri-checkbox-circle-fill', dup: 'ri-repeat-line', bad: 'ri-close-circle-fill', queued: 'ri-time-line' }[tone];
+    const icon = { ok: 'ri-checkbox-circle-fill', dup: 'ri-repeat-line', bad: 'ri-close-circle-fill', queued: 'ri-time-line', reading: 'ri-loader-4-line' }[tone];
     el.dataset.tone = tone;
-    el.querySelector('i').className = icon;
+    el.classList.toggle('has-name', Boolean(opts.name));
+    el.querySelector('.nfc-flash-ini').textContent = initials(opts.name);
+    el.querySelector('.nfc-flash-ic').className = 'nfc-flash-ic ' + icon;
     el.querySelector('b').textContent = title;
-    el.querySelector('span').textContent = text || '';
-    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    el.querySelector('.nfc-flash-text').textContent = text || '';
+    el.querySelector('.nfc-flash-meta').textContent = opts.meta || '';
+    if (tone !== 'reading') { el.classList.remove('show'); void el.offsetWidth; }
+    el.classList.add('show'); $('scanBox').classList.add('has-result');
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => el.classList.remove('show'), tone === 'ok' ? 2200 : 3500);
+    if (tone !== 'reading') flashTimer = setTimeout(() => { el.classList.remove('show'); $('scanBox').classList.remove('has-result'); }, tone === 'ok' ? 2600 : 4000);
+  }
+
+  /* آخر المسح على هذا الجهاز (في الذاكرة فقط) */
+  let recentTaps = [];
+  function addRecent(tone, who, what) {
+    recentTaps.unshift({ tone, who, what, at: Date.now() });
+    recentTaps = recentTaps.slice(0, 5);
+    const ic = { ok: 'ri-checkbox-circle-fill', dup: 'ri-repeat-line', bad: 'ri-close-circle-fill', queued: 'ri-time-line' };
+    $('recentTaps').innerHTML = recentTaps.map(r => `<div class="nfc-recent-row"><i class="${ic[r.tone]} ${r.tone}"></i><span>${esc(r.who)}</span><small>${esc(r.what)} · ${fmtTime(r.at)}</small></div>`).join('');
+    show('recentTaps', true);
+  }
+
+  function syncSoundBtn() {
+    const on = CBSNfc.soundOn();
+    $('soundBtn').innerHTML = on ? '<i class="ri-volume-up-line"></i> الصوت يعمل' : '<i class="ri-volume-mute-line"></i> الصوت مكتوم';
+    $('soundBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  function toggleSound() { CBSNfc.setSound(!CBSNfc.soundOn()); syncSoundBtn(); if (CBSNfc.soundOn()) CBSNfc.feedback('ok'); }
+  syncSoundBtn();
+
+  /* تحديث الكشف محلياً فوراً من رد المسح، ثم مزامنة كاملة واحدة بعد هدوء المسح.
+     كان كل مسح يعيد تحميل الكشف كاملاً (كل الطلاب وكل المحاولات) فيبطؤ مع الزحمة. */
+  let refreshSoon = null;
+  function scheduleRefresh(ms = 1800) {
+    clearTimeout(refreshSoon);
+    refreshSoon = setTimeout(() => refresh().catch(() => {}), ms);
+  }
+  function applyLocal(r) {
+    const d = state.data;
+    if (!d || !r.student?._id) return;
+    const row = d.roster.find(x => String(x._id) === String(r.student._id));
+    const nowIso = new Date().toISOString();
+    if (r.result === 'accepted' && row) {
+      if (state.dir === 'out') row.outAt = nowIso; else row.inAt = row.inAt || nowIso;
+      row.source = row.source || 'nfc';
+      const present = d.session.mode === 'entry_exit' ? Boolean(row.inAt && row.outAt) : Boolean(row.inAt);
+      row.partial = d.session.mode === 'entry_exit' && Boolean(row.inAt) !== Boolean(row.outAt);
+      if (present && row.status !== 'present' && row.source !== 'manual') {
+        row.status = 'present';
+        d.counts.present += 1; d.counts.absent = Math.max(0, d.counts.absent - 1);
+      }
+    } else if (r.result === 'rejected') {
+      d.counts.rejected += 1;
+    }
+    render(d);
   }
 
   const eventId = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
   async function onTag(tag) {
     if (!state.session) return;
-    if (!tag.uid && !tag.token) { flash('bad', 'تعذّرت قراءة البطاقة', 'أعد تقريبها ببطء'); CBSNfc.feedback(false); return; }
+    if (!tag.uid && !tag.token) { flash('bad', 'تعذّرت قراءة البطاقة', 'أعد تقريبها ببطء'); CBSNfc.feedback('bad'); return; }
+    // يظهر فوراً مع النقرة والاهتزاز (من nfc-reader.js) قبل رد الخادم
+    flash('reading', 'جاري التحقق…', 'لا تُبعد البطاقة');
     const item = {
       session_id: state.session, client_event_id: eventId(), client_tapped_at: new Date().toISOString(),
       direction: state.dir, ...(tag.token ? { token: tag.token } : { uid: tag.uid })
@@ -551,12 +653,24 @@
       const res = await CBS.apiPost('/api/nfc/tap', item);
       if (res.status >= 500 || res.status === 0) throw new TypeError('network');
       const j = await res.json().catch(() => ({}));
-      if (!res.ok) { flash('bad', 'مرفوض', j.message || ''); CBSNfc.feedback(false); return; }
+      if (!res.ok) { flash('bad', 'مرفوض', j.message || ''); CBSNfc.feedback('bad'); addRecent('bad', 'بطاقة', j.message || 'مرفوض'); return; }
       const r = j.data;
-      if (r.result === 'accepted') { flash('ok', r.student?.name || 'تم التسجيل', state.dir === 'out' ? 'سُجّل الخروج' : 'تم تسجيل الحضور'); CBSNfc.feedback(true); }
-      else if (r.result === 'duplicate') { flash('dup', r.student?.name || 'مسجل مسبقاً', 'مسجل مسبقاً في هذه الجلسة'); CBSNfc.feedback(true); }
-      else { flash('bad', r.student?.name || REASON[r.reason] || 'مرفوض', r.student ? (REASON[r.reason] || r.message) : 'لم يُسجَّل الحضور'); CBSNfc.feedback(false); }
-      refresh().catch(() => {});
+      const st = r.student;
+      const meta = [st?.studentId, fmtTime(Date.now())].filter(Boolean).join(' · ');
+      if (r.result === 'accepted') {
+        const what = state.dir === 'out' ? 'سُجّل الخروج' : 'تم تسجيل الحضور';
+        flash('ok', st?.name || 'تم التسجيل', what, { name: st?.name, meta });
+        CBSNfc.feedback('ok'); addRecent('ok', st?.name || 'طالب', state.dir === 'out' ? 'خروج' : 'حاضر');
+      } else if (r.result === 'duplicate') {
+        flash('dup', st?.name || 'مسجل مسبقاً', 'مسجل مسبقاً في هذه الجلسة', { name: st?.name, meta });
+        CBSNfc.feedback('dup'); addRecent('dup', st?.name || 'طالب', 'مكرر');
+      } else {
+        const why = REASON[r.reason] || r.message || 'مرفوض';
+        flash('bad', st?.name || why, st ? why : 'لم يُسجَّل الحضور', { name: st?.name, meta });
+        CBSNfc.feedback('bad'); addRecent('bad', st?.name || why, st ? why : 'رفض');
+      }
+      applyLocal(r);
+      scheduleRefresh();
     } catch {
       queueTap(item);
     }
@@ -587,7 +701,8 @@
     const dup = pending.some(p => p.session_id === item.session_id && (p.uid || p.token) === key && p.direction === item.direction);
     if (!dup) await DB.add(item).catch(() => {});
     flash('queued', dup ? 'محفوظ مسبقاً' : 'محفوظ دون اتصال', dup ? 'هذه البطاقة بانتظار المزامنة' : 'سيُرسل تلقائياً عند عودة الاتصال');
-    CBSNfc.feedback(true);
+    CBSNfc.feedback(dup ? 'dup' : 'ok');
+    addRecent('queued', 'بطاقة …' + String(item.uid || '').slice(-4), 'بانتظار المزامنة');
     updateOfflineBar();
   }
 

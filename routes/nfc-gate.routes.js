@@ -28,6 +28,7 @@ const gate = require("../utils/nfcGate");
 
 const User = require("../models/User");
 const NfcReader = require("../models/NfcReader");
+const Batch = require("../models/Batch");
 const NfcGateEvent = require("../models/NfcGateEvent");
 const NfcAudit = require("../models/NfcAudit");
 
@@ -327,6 +328,21 @@ router.get("/gate/my-readers", auth, role("gate", "dean", "admin"), async (req, 
   } catch (err) { return serverError(res, err, "NFC my readers"); }
 });
 
+/* اسم الدفعة لبطاقة الطالب في وضع البوابة (ذاكرة صغيرة: الأسماء نادراً ما تتغير) */
+const batchCache = new Map(); // id → { at, name }
+async function batchNameOf(id) {
+  if (!id || !isId(id)) return null;
+  const key = String(id), hit = batchCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.name;
+  let b = null;
+  try { b = await Batch.findById(key).select("name").lean(); } catch { /* الاسم اختياري في العرض */ }
+  if (batchCache.size > 500) batchCache.clear();
+  batchCache.set(key, { at: Date.now(), name: b?.name || null });
+  return b?.name || null;
+}
+const ROLE_ORDER = ["admin", "dean", "doctor", "leader", "gate", "student"];
+const primaryRole = (roles = []) => ROLE_ORDER.find(r => roles.includes(r)) || "student";
+
 // الهاتف كقارئ بوابة: نفس القرار والتسجيل، لكن بحساب العميد أو البوّاب المُسنَد بدلاً من مفتاح جهاز
 router.post("/readers/:id/kiosk-check", auth, role("dean", "admin", "gate"), kioskLimiter, async (req, res) => {
   const started = Date.now();
@@ -340,12 +356,28 @@ router.post("/readers/:id/kiosk-check", auth, role("dean", "admin", "gate"), kio
     const { uid, token, direction } = req.body || {};
     const r = await gate.decide({ reader, uid, token, direction });
     const view = deviceView(r, started);
-    await recordEvent(reader, r, { method: "kiosk", latencyMs: view.ms });
+    const userId = r.user?._id || null;
+    // تسجيل الحدث وجلب بيانات العرض معاً: البوّاب لا ينتظر عمليتين متتاليتين
+    const [, batchName, lastList] = await Promise.all([
+      recordEvent(reader, r, { method: "kiosk", latencyMs: view.ms }),
+      batchNameOf(r.user?.batch),
+      userId
+        ? NfcGateEvent.find({ user: userId, decision: "allow", at: { $lt: new Date(started) } })
+            .sort({ at: -1 }).limit(1).select("direction at reader").lean()
+        : []
+    ]);
+    const last = lastList[0] || null;
     touchReader(reader, req);
     return success(res, {
       ...view,
       direction: r.direction,
-      person: r.user ? { name: r.user.name, studentId: r.user.studentId || null } : null,
+      person: r.user ? {
+        name: r.user.name,
+        studentId: r.user.studentId || null,
+        role: primaryRole(r.user.roles),
+        batch: batchName
+      } : null,
+      lastPass: last ? { direction: last.direction, at: last.at, sameReader: String(last.reader) === String(reader._id) } : null,
       uidSuffix: r.uid ? nfc.uidSuffix(r.uid) : null,
       // المعرّف الكامل لربط بطاقة جديدة يظهر للعميد فقط
       uid: dean && r.reason === "unknown_card" ? r.uid : null

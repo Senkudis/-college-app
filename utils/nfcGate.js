@@ -103,7 +103,7 @@ async function lookupCard(uid, now = Date.now()) {
   if (hit && now - hit.at < CACHE_TTL_MS) return hit;
   const card = await NfcCard.findOne({ uid }).select("uid user status expiresAt").lean();
   const user = card
-    ? await User.findById(card.user).select("name roles isActive isPendingRegistration studentId").lean()
+    ? await User.findById(card.user).select("name roles isActive isPendingRegistration studentId batch").lean()
     : null;
   const entry = { at: now, card, user };
   if (cardCache.size >= CACHE_MAX) cardCache.delete(cardCache.keys().next().value);

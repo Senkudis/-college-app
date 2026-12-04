@@ -235,7 +235,17 @@ test.describe("Kiosk, log and summary", () => {
     assert.strictEqual(r.status, 200, r.text);
     assert.strictEqual(r.data.data.decision, "allow");
     assert.strictEqual(r.data.data.person.name, "Student s1");
+    // بطاقة الشخص على شاشة البوابة: الصفة والدفعة وآخر مرور سابق
+    assert.strictEqual(r.data.data.person.role, "student");
+    assert.strictEqual(r.data.data.person.batch, "دفعة البوابة");
+    const firstAt = Date.now();
+    r = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.dean, { uid: UID.s1, direction: "out" });
+    assert.ok(r.data.data.lastPass, "previous allowed pass is shown");
+    assert.ok(Math.abs(new Date(r.data.data.lastPass.at).getTime() - firstAt) < 5000, "it is the latest pass, not an old one");
+    assert.strictEqual(r.data.data.lastPass.sameReader, true);
     r = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.dean, { uid: "CAFEBABE" });
+    assert.strictEqual(r.data.data.person, null);
+    assert.strictEqual(r.data.data.lastPass, null);
     assert.strictEqual(r.data.data.uid, "CAFEBABE");
     r = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.doc, { uid: UID.s1 });
     assert.strictEqual(r.status, 403);
