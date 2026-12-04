@@ -97,7 +97,12 @@ function matchFilter(item, filter, modelName) {
         if (op === '$ne') {
           const itemVal = resolved;
           if (Array.isArray(itemVal)) {
-            if (itemVal.map(x => x.toString()).includes(val['$ne'].toString())) return false;
+            // {$ne: null}: المسار المفقود (مصفوفة فارغة من resolvePath) يُعامل كـ null كما في MongoDB
+            if (val['$ne'] === null || val['$ne'] === undefined) {
+              if (!itemVal.length || itemVal.some(x => x === null || x === undefined)) return false;
+              continue;
+            }
+            if (itemVal.map(x => String(x)).includes(val['$ne'].toString())) return false;
           } else {
             const itemStr = itemVal !== null && itemVal !== undefined ? itemVal.toString() : '';
             const valStr = val['$ne'] !== null && val['$ne'] !== undefined ? val['$ne'].toString() : '';

@@ -285,13 +285,15 @@ router.get("/home", authMiddleware, async (req, res) => {
 
     if (isDean) {
       const ContentReport = require("../models/ContentReport");
-      const [pendingRegistrations, reports] = await Promise.all([
+      const [pendingRegistrations, reports, pendingDeletions] = await Promise.all([
         User.countDocuments({ isPendingRegistration: true }),
-        ContentReport.find({ status: "pending" }).select("createdAt").lean()
+        ContentReport.find({ status: "pending" }).select("createdAt").lean(),
+        User.countDocuments({ "deletionRequest.requestedAt": { $ne: null } })
       ]);
       // مهلة المتاجر للبتّ في البلاغ 24 ساعة — نفس حساب moderation.routes
       const overdueBefore = Date.now() - 24 * 3600 * 1000;
       out.pendingRegistrations = pendingRegistrations;
+      out.pendingDeletions = pendingDeletions;
       out.pendingReports = { count: reports.length, overdue: reports.filter(r => new Date(r.createdAt) < overdueBefore).length };
     }
 

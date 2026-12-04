@@ -732,6 +732,16 @@ cron.schedule("0 0 * * *", async () => {
    فتصل التنبيهات في غير وقتها. */
 const CRON_TZ = { timezone: process.env.CRON_TZ || "Africa/Khartoum" };
 
+// طلبات حذف الحساب التي انقضت مهلتها بلا قرار تُنفَّذ تلقائياً (متطلب المتاجر)
+cron.schedule("30 3 * * *", async () => {
+  try {
+    const n = await require("./utils/accountDeletion").sweepExpired();
+    if (n > 0) console.log(`[AccountDeletion] نُفّذ ${n} طلب حذف انقضت مهلته`);
+  } catch (err) {
+    console.error("[AccountDeletion] فشل تنفيذ طلبات الحذف:", err.message);
+  }
+}, CRON_TZ);
+
 // 2. تذكير الطلاب ذوي الرسوم المتأخرة — يفحص يومياً 9 صباحاً لكن يذكّر الطالب
 //    مرة كل 7 أيام فقط (كان التذكير يومياً بنص متطابق فيغرق صندوق الإشعارات)
 const FEE_REMINDER_TITLE = "⚠️ تذكير: رسوم دراسية مستحقة";

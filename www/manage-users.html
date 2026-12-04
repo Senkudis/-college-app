@@ -10,9 +10,9 @@
   <link rel="manifest" href="/manifest.json">
   <title>إدارة المستخدمين | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026120407">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120407">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120407">
+  <link rel="stylesheet" href="/css/style.css?v=2026120501">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120501">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120501">
 
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -73,6 +73,18 @@
     .ud-meta { font-size: .86rem; color: var(--text-muted); line-height: 1.9; }
     .mu-av { width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: var(--primary-text); background: var(--primary-light); }
     .hm-list .mu-row + .mu-row::before { inset-inline-start: 96px; }
+    .mu-del { margin: 0 0 14px; padding: 14px; border-radius: 16px; background: var(--hm-surface); border: 1px solid var(--border); }
+    .mu-del-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
+    .mu-del-head > i { font-size: 1.3rem; color: var(--danger-text); margin-top: 2px; }
+    .mu-del-head h3 { margin: 0; font-size: 0.95rem; font-weight: 800; color: var(--text-main); }
+    .mu-del-head p { margin: 2px 0 0; font-size: 0.78rem; color: var(--text-muted); line-height: 1.6; }
+    .mu-del-item { padding: 12px 0; border-top: 1px solid var(--border); }
+    .mu-del-item b { display: block; color: var(--text-main); font-size: 0.9rem; }
+    .mu-del-meta { font-size: 0.78rem; color: var(--text-muted); line-height: 1.7; }
+    .mu-del-reason { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--bg-hover); font-size: 0.82rem; color: var(--text-main); }
+    .mu-del-due { font-weight: 700; color: var(--warning-text); }
+    .mu-del-btns { display: flex; gap: 8px; margin-top: 10px; }
+    .mu-del-btns .btn { flex: 1; justify-content: center; display: flex; gap: 6px; align-items: center; min-height: 40px; }
 </style>
 </head>
 <body>
@@ -113,6 +125,18 @@
   <a class="hm-alert" id="pendingAlert" href="/pending-registrations.html" hidden style="background:var(--warning-bg);color:var(--warning-text)">
     <i class="ri-user-received-line"></i><span id="pendingText"></span><i class="ri-arrow-left-s-line"></i>
   </a>
+
+  <!-- طلبات حذف الحسابات: تظهر فقط حين توجد -->
+  <section class="mu-del" id="delReqBox" hidden aria-labelledby="delReqTitle">
+    <div class="mu-del-head">
+      <i class="ri-user-unfollow-line"></i>
+      <div>
+        <h3 id="delReqTitle">طلبات حذف الحسابات</h3>
+        <p id="delReqNote"></p>
+      </div>
+    </div>
+    <div id="delReqList"></div>
+  </section>
 
   <!-- الأدوار كشرائح تصفية بأعدادها (كانت أربع بطاقات أرقام لا تُضغط) -->
   <div class="ui-chips" id="roleChips" aria-label="تصفية حسب الدور">
@@ -225,9 +249,9 @@
   حقوق النشر &copy; <span id="year"></span> جامعة النصر التقنية &nbsp;|&nbsp; تطوير: ضياء الدين إبراهيم
 </footer>
 
-<script src="/js/shared.js?v=2026120407"></script>
-<script src="/js/app.js?v=2026120407"></script>
-<script src="/js/socket-client.js?v=2026120407" defer></script>
+<script src="/js/shared.js?v=2026120501"></script>
+<script src="/js/app.js?v=2026120501"></script>
+<script src="/js/socket-client.js?v=2026120501" defer></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'admin'] });
 
@@ -665,7 +689,60 @@
     document.getElementById('pendingAlert').hidden = false;
   }).catch(() => {});
 
+  /* طلبات حذف الحسابات: الموافقة تحذف فوراً، والرفض يُبلغ الطالب بالسبب،
+     وما لم يُبَتّ فيه يُنفَّذ تلقائياً عند انقضاء المهلة. */
+  const delDay = d => new Date(d).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' });
+  async function loadDeletionRequests() {
+    const box = document.getElementById('delReqBox');
+    try {
+      const res = await CBS.apiGet('/api/users/deletion-requests');
+      if (!res.ok) return;
+      const j = await res.json();
+      const list = j?.data?.requests || [];
+      box.hidden = !list.length;
+      if (!list.length) return;
+      document.getElementById('delReqNote').textContent =
+        `ما لم يُتخذ فيه قرار يُحذف تلقائياً بعد ${j.data.graceDays} يوماً من تاريخ الطلب (اشتراط متاجر التطبيقات).`;
+      const esc = CBS.escapeHTML.bind(CBS);
+      document.getElementById('delReqList').innerHTML = list.map(r => {
+        const days = Math.max(0, Math.ceil((new Date(r.dueAt) - Date.now()) / 864e5));
+        const meta = [r.studentId, r.batch, r.email].filter(Boolean).map(esc).join(' · ');
+        return `<div class="mu-del-item">
+          <b>${esc(r.name || '')}</b>
+          <div class="mu-del-meta">${meta}</div>
+          <div class="mu-del-meta">طُلب في ${delDay(r.requestedAt)} · <span class="mu-del-due">يُحذف تلقائياً بعد ${days} يوم</span></div>
+          ${r.reason ? `<div class="mu-del-reason">${esc(r.reason)}</div>` : ''}
+          <div class="mu-del-btns">
+            <button type="button" class="btn btn-outline" data-id="${esc(String(r._id))}" onclick="rejectDeletion(this.dataset.id)"><i class="ri-close-line"></i> رفض</button>
+            <button type="button" class="btn btn-danger" data-id="${esc(String(r._id))}" data-name="${esc(r.name || '')}" onclick="approveDeletion(this.dataset.id, this.dataset.name)"><i class="ri-delete-bin-line"></i> موافقة وحذف</button>
+          </div>
+        </div>`;
+      }).join('');
+    } catch { /* القسم اختياري */ }
+  }
+  async function approveDeletion(id, name) {
+    if (!confirm(`حذف حساب «${name}» نهائياً؟\n\nتُمسح بياناته الشخصية ولا يمكن التراجع، وتبقى سجلاته الأكاديمية والمالية مجهولة الهوية.`)) return;
+    try {
+      const res = await CBS.apiPost(`/api/users/deletion-requests/${encodeURIComponent(id)}/approve`, {});
+      await CBS.readJson(res, 'تعذر حذف الحساب');
+      CBS.toast('تم حذف الحساب', name, 'success');
+      loadDeletionRequests(); loadUsers();
+    } catch (err) { CBS.toast('تعذر حذف الحساب', err.message || '', 'error'); }
+  }
+  async function rejectDeletion(id) {
+    const reason = prompt('سبب الرفض (يصل للطالب في إشعار):', '');
+    if (reason === null) return;
+    if (!reason.trim()) { CBS.toast('سبب الرفض مطلوب', 'اكتب سبباً ليصل للطالب', 'error'); return; }
+    try {
+      const res = await CBS.apiPost(`/api/users/deletion-requests/${encodeURIComponent(id)}/reject`, { reason });
+      await CBS.readJson(res, 'تعذر رفض الطلب');
+      CBS.toast('تم رفض الطلب', 'وصل الإشعار للطالب', 'success');
+      loadDeletionRequests();
+    } catch (err) { CBS.toast('تعذر رفض الطلب', err.message || '', 'error'); }
+  }
+
   async function initAll() {
+    loadDeletionRequests();
     await loadUsers();
   }
 

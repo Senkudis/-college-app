@@ -210,6 +210,15 @@ const userSchema = new mongoose.Schema({
     default: null
   },
 
+  /* طلب حذف الحساب: ينتظر موافقة العميد/المسؤول، ويُنفَّذ تلقائياً بعد
+     المهلة إن لم يُتخذ قرار (utils/accountDeletion.js). */
+  deletionRequest: {
+    requestedAt: { type: Date, default: null },
+    reason: { type: String, default: "", maxlength: 500 },
+    rejectedAt: { type: Date, default: null },
+    rejectReason: { type: String, default: "", maxlength: 500 }
+  },
+
   // Soft delete
   deletedAt: {
     type: Date,
