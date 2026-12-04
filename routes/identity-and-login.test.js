@@ -128,3 +128,36 @@ test.describe("Login: password typed correctly but rejected", () => {
     assert.strictEqual(newLogin.data.user.firstLogin, true, "student must choose their own password next");
   });
 });
+
+test.describe("Logout", () => {
+  test("logout clears the refresh cookie and the old refresh token stops working", async () => {
+    const login = await apiCall("/api/auth/login", { method: "POST", body: { email: "dean.id@college.edu", password: "password123" } });
+    assert.strictEqual(login.status, 200, login.data.message);
+    const rt = login.data.refreshToken;
+    let r = await apiCall("/api/auth/refresh", { method: "POST", body: { refreshToken: rt } });
+    assert.strictEqual(r.status, 200, "refresh works before logout");
+
+    const res = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: rt })
+    });
+    assert.strictEqual(res.status, 200);
+    assert.match(res.headers.get("set-cookie") || "", /refreshToken=;/, "cookie is cleared");
+
+    r = await apiCall("/api/auth/refresh", { method: "POST", body: { refreshToken: rt } });
+    assert.strictEqual(r.status, 401, "the session was invalidated on the server");
+    r = await apiCall("/api/users/me", { token: login.data.token });
+    assert.strictEqual(r.status, 401, "the access token of that session is dead too");
+  });
+
+  test("logout without a token still answers and never throws", async () => {
+    const r = await apiCall("/api/auth/logout", { method: "POST", body: { refreshToken: "garbage" } });
+    assert.strictEqual(r.status, 200);
+  });
+});
+
+test("the old public test-credentials page is gone (404), even if the file lingers on the host", async () => {
+  const r = await fetch(`${baseUrl}/demo-users.html`);
+  assert.strictEqual(r.status, 404);
+  const body = await r.text();
+  assert.ok(!body.includes("password:"), "no credentials in the response");
+});

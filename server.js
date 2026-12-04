@@ -523,6 +523,11 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
   res.sendFile(path.join(__dirname, 'www', '.well-known', 'assetlinks.json'), { dotfiles: 'allow' });
 });
 
+/* صفحة "حسابات الاختبار" القديمة كانت عامة وتحمل بريد وكلمات مرور حسابات
+   (منها عميد) في مصدرها، خلف "كلمة مرور" تُفحص في المتصفح فقط. حُذفت من
+   المشروع، ونرد 404 صراحة حتى لو بقيت نسخة منها على الاستضافة. */
+app.get(['/demo-users.html', '/demo-users'], (req, res) => res.status(404).sendFile(path.join(__dirname, 'www', '404.html')));
+
 app.get('/sw.js', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.setHeader('Service-Worker-Allowed', '/');
@@ -554,7 +559,23 @@ app.get('/api/system/health', (req, res) => {
   });
 });
 
-app.use(express.static(path.join(__dirname, 'www'), { maxAge: process.env.NODE_ENV === 'production' ? '7d' : 0, setHeaders(res, filePath) { if (path.extname(filePath).toLowerCase() === '.html') res.setHeader('Cache-Control', 'no-cache'); } }));
+/* التخزين المؤقت للملفات الثابتة:
+   - HTML: no-cache دائماً (يُتحقق منه كل مرة، فيصل التحديث فوراً).
+   - الملفات بختم إصدار (?v=…): سنة كاملة immutable — الختم يتغير مع كل تعديل،
+     فلا يُعاد تحميل app.js (235KB) و style.css مع كل صفحة.
+   - vendor و assets: يوم.
+   لا يعتمد على NODE_ENV: الخادم الفعلي كان يعمل في وضع development فكان كل
+   شيء max-age=0 ويُعاد التحقق من كل ملف في كل تنقّل. */
+app.use(express.static(path.join(__dirname, 'www'), {
+  maxAge: process.env.NODE_ENV === 'production' ? '7d' : 0,
+  setHeaders(res, filePath) {
+    if (path.extname(filePath).toLowerCase() === '.html') { res.setHeader('Cache-Control', 'no-cache'); return; }
+    const q = res.req && res.req.query;
+    if (q && typeof q.v === 'string' && q.v) { res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); return; }
+    const rel = path.relative(path.join(__dirname, 'www'), filePath).split(path.sep)[0];
+    if (rel === 'vendor' || rel === 'assets') res.setHeader('Cache-Control', 'public, max-age=86400');
+  }
+}));
 
 // ===== Health Check =====
 app.get("/health", (req, res) => {

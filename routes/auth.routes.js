@@ -45,7 +45,7 @@ router.post("/register",
     /* "admin" كان مفقوداً هنا بينما يقبله PUT /api/users/:id — مساران
        لنفس العملية بقائمتين مختلفتين، فيتعذّر إنشاء مسؤول عبر هذا المسار
        ثم يُمنح الدور نفسه عبر التعديل. */
-    const validRoles = ["student", "leader", "doctor", "dean", "admin"];
+    const validRoles = ["student", "leader", "doctor", "dean", "admin", "gate"];
     const invalidRoles = (Array.isArray(roles) ? roles : [roles]).filter(r => !validRoles.includes(r));
     if (invalidRoles.length) {
       return fail(res, `أدوار غير صحيحة: ${invalidRoles.join('، ')}`);
@@ -300,6 +300,26 @@ router.post("/login",
   } catch (err) {
     serverError(res, err, "تسجيل دخول");
   }
+});
+
+// ========== تسجيل الخروج ==========
+/* كان الخروج يمسح التخزين المحلي فقط: كوكي التجديد (30 يوماً) تبقى صالحة،
+   ومن يملكها على جهاز مشترك يستطيع تجديد الجلسة. الآن نحذف الكوكي ونبطل
+   الجلسة نفسها بتدوير currentSessionId — فيسقط توكن الوصول والتجديد معاً.
+   لا نبطل جلسة أحدث من جهاز آخر: التدوير فقط إن كانت هذه هي الجلسة الحالية. */
+router.post("/logout", async (req, res) => {
+  const refreshToken = req.cookies?.refreshToken || req.body?.refreshToken || null;
+  res.clearCookie("refreshToken", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" });
+  if (refreshToken) {
+    try {
+      const decoded = jwt.verify(refreshToken, REFRESH_SECRET);
+      const user = await User.findById(decoded.id).select("currentSessionId").lean();
+      if (user && decoded.sessionId && user.currentSessionId === decoded.sessionId) {
+        await User.updateOne({ _id: decoded.id }, { $set: { currentSessionId: crypto.randomUUID() } });
+      }
+    } catch (e) { /* توكن منتهٍ أو غير صالح: يكفي حذف الكوكي */ }
+  }
+  return res.json({ success: true, message: "تم تسجيل الخروج" });
 });
 
 // ========== تجديد التوكن (Refresh Token) ==========
