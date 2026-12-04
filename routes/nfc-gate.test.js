@@ -241,6 +241,43 @@ test.describe("Kiosk, log and summary", () => {
     assert.strictEqual(r.status, 403);
   });
 
+  test("gate account runs only the readers assigned to it, and sees nothing else", async () => {
+    const g = await seedUser("Gate Keeper", "keeper.gate@college.edu", "password123", "gate");
+    const gid = String(g.user._id);
+    // غير مُسنَد بعد: لا قارئات، والفحص يرد 404 لا 403 حتى لا يكشف وجود القارئ
+    let r = await api("/api/nfc/gate/my-readers", { token: g.token });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.strictEqual(r.data.data.length, 0);
+    r = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, g.token, { uid: UID.s1 });
+    assert.strictEqual(r.status, 404);
+    // العميد يرى البوّابين ويُسند البوّاب؛ إسناد حساب غير بوّاب مرفوض
+    r = await api("/api/nfc/gate/operators", { token: U.dean });
+    assert.ok(r.data.data.some(o => o._id === gid));
+    r = await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { operators: [U.docId] } });
+    assert.strictEqual(r.status, 400);
+    r = await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { operators: [gid] } });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.deepStrictEqual(r.data.data.operators, [gid]);
+    // الآن يعمل، والمعرّف الكامل للبطاقة المجهولة لا يصل للبوّاب
+    r = await api("/api/nfc/gate/my-readers", { token: g.token });
+    assert.strictEqual(r.data.data.length, 1);
+    assert.strictEqual(r.data.data[0].keyPrefix, undefined);
+    r = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, g.token, { uid: UID.s1, direction: "in" });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.strictEqual(r.data.data.decision, "allow");
+    r = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, g.token, { uid: "CAFEBABF" });
+    assert.strictEqual(r.data.data.decision, "deny");
+    assert.strictEqual(r.data.data.uid, null);
+    // لا لوحة ولا سجل ولا إدارة قارئات
+    for (const path of ["/api/nfc/readers", "/api/nfc/gate/events", "/api/nfc/gate/summary", "/api/nfc/gate/operators"]) {
+      r = await api(path, { token: g.token });
+      assert.strictEqual(r.status, 403, path);
+    }
+    r = await post(`/api/nfc/readers/${U.readerId}/rotate-key`, g.token);
+    assert.strictEqual(r.status, 403);
+    await api(`/api/nfc/readers/${U.readerId}`, { method: "PATCH", token: U.dean, body: { operators: [] } });
+  });
+
   test("events list carries names and reader; summary counts inside and alerts", async () => {
     const r = await api("/api/nfc/gate/events?limit=5", { token: U.dean });
     assert.strictEqual(r.status, 200);

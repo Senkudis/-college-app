@@ -10,9 +10,9 @@
   <link rel="manifest" href="/manifest.json">
   <title>إدارة المستخدمين | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026120401">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120401">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120401">
+  <link rel="stylesheet" href="/css/style.css?v=2026120403">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120403">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120403">
 
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -121,6 +121,7 @@
     <button type="button" class="ui-chip" data-r="leader">قادة دفعات <span class="n" id="statLeaders"></span></button>
     <button type="button" class="ui-chip" data-r="doctor">أساتذة <span class="n" id="statDoctors"></span></button>
     <button type="button" class="ui-chip" data-r="dean">إدارة <span class="n" id="statDeans"></span></button>
+    <button type="button" class="ui-chip" data-r="gate">بوّابون <span class="n" id="statGates"></span></button>
   </div>
 
   <div class="mu-tools">
@@ -183,6 +184,7 @@
             <option value="leader">قائد دفعة</option>
             <option value="doctor">أستاذ</option>
             <option value="dean">عميد</option>
+            <option value="gate">بوّاب (وضع البوابة فقط)</option>
             <option value="admin">مسؤول النظام</option>
           </select>
         </div>
@@ -223,14 +225,14 @@
   حقوق النشر &copy; <span id="year"></span> جامعة النصر التقنية &nbsp;|&nbsp; تطوير: ضياء الدين إبراهيم
 </footer>
 
-<script src="/js/shared.js?v=2026120401"></script>
-<script src="/js/app.js?v=2026120401"></script>
-<script src="/js/socket-client.js?v=2026120401" defer></script>
+<script src="/js/shared.js?v=2026120403"></script>
+<script src="/js/app.js?v=2026120403"></script>
+<script src="/js/socket-client.js?v=2026120403" defer></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'admin'] });
 
-  const roleLabels = { dean: 'عميد', admin: 'مسؤول النظام', doctor: 'أستاذ', leader: 'قائد دفعة', student: 'طالب' };
-  const roleColors = { dean: 'badge-danger', admin: 'badge-danger', doctor: 'badge-warning', leader: 'badge-primary', student: 'badge-success' };
+  const roleLabels = { dean: 'عميد', admin: 'مسؤول النظام', doctor: 'أستاذ', leader: 'قائد دفعة', student: 'طالب', gate: 'بوّاب' };
+  const roleColors = { dean: 'badge-danger', admin: 'badge-danger', doctor: 'badge-warning', leader: 'badge-primary', student: 'badge-success', gate: 'badge-warning' };
 
   let batchesLoaded = false;
   async function loadBatches() {
@@ -271,6 +273,10 @@
     if (role === 'doctor') {
       document.getElementById('batchFormGroup').style.display = 'none';
       document.getElementById('batchesFormGroup').style.display = 'block';
+    } else if (role === 'gate') {
+      // البوّاب لا ينتمي لدفعة ولا يحمل رقماً جامعياً
+      document.getElementById('batchFormGroup').style.display = 'none';
+      document.getElementById('batchesFormGroup').style.display = 'none';
     } else {
       document.getElementById('batchFormGroup').style.display = 'block';
       document.getElementById('batchesFormGroup').style.display = 'none';
@@ -368,6 +374,7 @@
       document.getElementById('statLeaders').textContent = roleCount('leader') || '';
       document.getElementById('statDoctors').textContent = roleCount('doctor') || '';
       document.getElementById('statDeans').textContent = (roleCount('dean') + roleCount('admin')) || '';
+      document.getElementById('statGates').textContent = roleCount('gate') || '';
 
       // يحترم تصفية الدور والبحث الحاليين بعد تغيير الدفعة
       applyUserFilters();
@@ -533,6 +540,9 @@
       const selectedBatches = Array.from(document.querySelectorAll('input[name="doctorBatches"]:checked')).map(cb => cb.value);
       body.batches = selectedBatches;
       body.batch = null;
+    } else if (role === 'gate') {
+      body.batch = null;
+      body.batches = [];
     } else {
       const batchVal = document.getElementById('userBatch').value;
       if (batchVal) body.batch = batchVal;

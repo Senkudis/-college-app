@@ -28,6 +28,8 @@ const NfcReaderSchema = new mongoose.Schema(
     lastSeenAt: { type: Date, default: null },
     lastIp: { type: String, default: null },
     firmware: { type: String, default: null, maxlength: 40 },
+    // حسابات البوّابين المسموح لها تشغيل هذا القارئ من هاتف (وضع البوابة)
+    operators: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }], default: [] },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }
   },
   { timestamps: true, collection: "nfc_readers" }

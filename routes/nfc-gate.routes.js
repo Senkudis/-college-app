@@ -10,7 +10,10 @@
  *
  * مسارات الإدارة (العميد والمشرف):
  *   GET/POST /readers, PATCH /readers/:id, POST /readers/:id/rotate-key
- *   POST /readers/:id/kiosk-check   الهاتف كقارئ بوابة (بحساب العميد)
+ *   POST /readers/:id/kiosk-check   الهاتف كقارئ بوابة (العميد، أو بوّاب مُسنَد لهذا القارئ)
+ *   GET  /gate/operators            حسابات البوّابين لإسنادها للقارئات
+ *
+ * مسارات البوّاب (دور gate): GET /gate/my-readers فقط، ثم kiosk-check على قارئاته.
  *   GET  /gate/events, GET /gate/summary
  */
 const router = require("express").Router();
@@ -183,6 +186,7 @@ function readerView(r, counts = {}) {
     allowedRoles: r.allowedRoles?.length ? r.allowedRoles : ["student", "leader"],
     hours: r.hours && (r.hours.from || r.hours.days?.length) ? { from: r.hours.from, to: r.hours.to, days: r.hours.days || [] } : null,
     lastSeenAt: r.lastSeenAt || null, online: gate.isOnline(r), firmware: r.firmware || null,
+    operators: (r.operators || []).map(String),
     today: { allow: counts.allow || 0, deny: counts.deny || 0 },
     createdAt: r.createdAt
   };
@@ -211,6 +215,11 @@ function readFields(body, { partial }) {
     if (!roles || !roles.length || roles.some(r => !ROLES.includes(r))) return err("الأدوار المسموحة غير صالحة");
     out.allowedRoles = roles;
   }
+  if (body.operators !== undefined) {
+    const ops = Array.isArray(body.operators) ? [...new Set(body.operators.map(String))] : null;
+    if (!ops || ops.length > 50 || ops.some(id => !isId(id))) return err("قائمة البوّابين غير صالحة");
+    out.operators = ops;
+  }
   if (body.hours !== undefined) {
     const h = body.hours || null;
     const hours = h ? { from: h.from || null, to: h.to || null, days: Array.isArray(h.days) ? h.days.map(Number) : [] } : { from: null, to: null, days: [] };
@@ -223,6 +232,13 @@ function readFields(body, { partial }) {
 function todayRange() {
   // بداية اليوم بتوقيت الكلية: نأخذ آخر 26 ساعة ثم نصفّي بالتاريخ المحلي
   return { since: new Date(Date.now() - 26 * 3600 * 1000), today: nfc.collegeDate() };
+}
+
+// كل معرّف في operators يجب أن يكون حساب بوّاب فعّالاً
+async function checkOperators(fields) {
+  if (!fields.operators || !fields.operators.length) return null;
+  const n = await User.countDocuments({ _id: { $in: fields.operators }, roles: "gate", deletedAt: null });
+  return n === fields.operators.length ? null : "أحد الحسابات المختارة ليس حساب بوّاب";
 }
 
 router.get("/readers", auth, role("dean", "admin"), async (req, res) => {
@@ -245,6 +261,8 @@ router.post("/readers", auth, role("dean", "admin"), async (req, res) => {
   try {
     const { fields, error } = readFields(req.body || {}, { partial: false });
     if (error) return fail(res, error, 400);
+    const opErr = await checkOperators(fields);
+    if (opErr) return fail(res, opErr, 400);
     const secret = gate.newReaderSecret();
     const _id = new mongoose.Types.ObjectId();
     const reader = await NfcReader.create({
@@ -262,6 +280,8 @@ router.patch("/readers/:id", auth, role("dean", "admin"), async (req, res) => {
     const { fields, error } = readFields(req.body || {}, { partial: true });
     if (error) return fail(res, error, 400);
     if (!Object.keys(fields).length) return fail(res, "لا توجد تعديلات", 400);
+    const opErr = await checkOperators(fields);
+    if (opErr) return fail(res, opErr, 400);
     const reader = await NfcReader.findByIdAndUpdate(req.params.id, { $set: fields }, { new: true }).lean();
     if (!reader) return notFound(res, "القارئ غير موجود");
     await audit(req.user.id, "reader.update", reader._id, { fields: Object.keys(fields) });
@@ -288,13 +308,35 @@ const kioskLimiter = rateLimit({
   validate: { ip: false, default: false }
 });
 
-// الهاتف كقارئ بوابة: نفس القرار والتسجيل، لكن بحساب العميد بدلاً من مفتاح جهاز
-router.post("/readers/:id/kiosk-check", auth, role("dean", "admin"), kioskLimiter, async (req, res) => {
+const isDeanLevel = (u) => (u?.roles || []).some(r => r === "dean" || r === "admin");
+const isOperator = (reader, u) => (reader.operators || []).some(id => String(id) === String(u?.id));
+
+router.get("/gate/operators", auth, role("dean", "admin"), async (req, res) => {
+  try {
+    const users = await User.find({ roles: "gate", deletedAt: null }).select("name email isActive").sort({ name: 1 }).lean();
+    return success(res, users.map(u => ({ _id: String(u._id), name: u.name, email: u.email, active: u.isActive !== false })));
+  } catch (err) { return serverError(res, err, "NFC gate operators"); }
+});
+
+// البوّاب يرى القارئات المُسندة إليه فقط، بلا مفاتيح ولا إحصاءات
+router.get("/gate/my-readers", auth, role("gate", "dean", "admin"), async (req, res) => {
+  try {
+    const q = isDeanLevel(req.user) ? { active: true } : { active: true, operators: req.user.id };
+    const readers = await NfcReader.find(q).sort({ createdAt: 1 }).lean();
+    return success(res, readers.map(r => ({ _id: String(r._id), name: r.name, location: r.location || "", type: r.type, direction: r.direction })));
+  } catch (err) { return serverError(res, err, "NFC my readers"); }
+});
+
+// الهاتف كقارئ بوابة: نفس القرار والتسجيل، لكن بحساب العميد أو البوّاب المُسنَد بدلاً من مفتاح جهاز
+router.post("/readers/:id/kiosk-check", auth, role("dean", "admin", "gate"), kioskLimiter, async (req, res) => {
   const started = Date.now();
   try {
     if (!isId(req.params.id)) return fail(res, "معرّف غير صالح", 400);
     const reader = await NfcReader.findById(req.params.id).lean();
     if (!reader) return notFound(res, "القارئ غير موجود");
+    const dean = isDeanLevel(req.user);
+    // البوّاب غير المُسنَد لا يعرف حتى أن القارئ موجود
+    if (!dean && !isOperator(reader, req.user)) return notFound(res, "القارئ غير موجود");
     const { uid, token, direction } = req.body || {};
     const r = await gate.decide({ reader, uid, token, direction });
     const view = deviceView(r, started);
@@ -305,7 +347,8 @@ router.post("/readers/:id/kiosk-check", auth, role("dean", "admin"), kioskLimite
       direction: r.direction,
       person: r.user ? { name: r.user.name, studentId: r.user.studentId || null } : null,
       uidSuffix: r.uid ? nfc.uidSuffix(r.uid) : null,
-      uid: r.reason === "unknown_card" ? r.uid : null
+      // المعرّف الكامل لربط بطاقة جديدة يظهر للعميد فقط
+      uid: dean && r.reason === "unknown_card" ? r.uid : null
     });
   } catch (err) { return serverError(res, err, "NFC kiosk check"); }
 });

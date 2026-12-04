@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>البوابة | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026120401">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120401">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120401">
+  <link rel="stylesheet" href="/css/style.css?v=2026120403">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120403">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120403">
   <style>
     .ng-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
     .ng-hidden { display:none !important; }
@@ -82,6 +82,9 @@
     .ng-k-dir > * { position:relative; }
     .ng-k-dir::before { content:''; position:absolute; inset:0; background:rgba(255,255,255,.22); transform:scaleX(0); transform-origin:right; }
     .ng-k-dir.holding::before { transform:scaleX(1); transition:transform 1.2s linear; }
+    .ng-gate-pick { display:block; width:100%; text-align:inherit; font:inherit; color:inherit; cursor:pointer; }
+    .ng-gate-pick .ng-reader-head { margin:0; }
+    .ng-gate-pick:active { transform:scale(.99); }
     .ng-k-dir-hint { font-size:.8rem; opacity:.7; min-height:1.2em; }
     .ng-k-manual { display:flex; gap:8px; width:min(92vw, 380px); }
     .ng-k-manual input { flex:1; min-width:0; min-height:46px; border-radius:12px; border:0; padding:0 12px; direction:ltr; font-family:ui-monospace, monospace; text-transform:uppercase; }
@@ -152,6 +155,12 @@
       <div id="readerList"></div>
     </section>
   </div>
+
+  <!-- حساب البوّاب: اختيار القارئ ثم وضع البوابة، بلا لوحة ولا سجل -->
+  <div id="gateView" class="ng-hidden">
+    <div class="ng-sec">اختر القارئ الذي ستشغّله من هذا الهاتف</div>
+    <div id="gateReaders"></div>
+  </div>
 </div>
 
 <!-- نموذج القارئ -->
@@ -178,6 +187,10 @@
           <label><input type="checkbox" value="dean"> عمادة</label>
           <label><input type="checkbox" value="admin"> مشرفون</label>
         </div>
+      </div>
+      <div class="ng-field"><span>البوّابون (يشغّلون القارئ من هواتفهم)</span>
+        <div class="ng-checks" id="rOps"></div>
+        <small class="ng-help" id="rOpsNote" style="margin:6px 0 0"></small>
       </div>
       <div class="ng-row2">
         <label class="ng-field"><span>يفتح من (اختياري)</span><input type="time" id="rFrom"></label>
@@ -237,11 +250,13 @@
   جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026120401"></script>
-<script src="/js/app.js?v=2026120401"></script>
-<script src="/js/nfc-reader.js?v=2026120401"></script>
+<script src="/js/shared.js?v=2026120403"></script>
+<script src="/js/app.js?v=2026120403"></script>
+<script src="/js/nfc-reader.js?v=2026120403"></script>
 <script>
-  CBS.init({ requireRoles: ['dean', 'admin'] });
+  CBS.init({ requireRoles: ['dean', 'admin', 'gate'] });
+  const IS_GATE = CBS.getPrimaryRole() === 'gate';
+  let operators = null; // حسابات البوّابين، تُجلب عند فتح نموذج القارئ
 
   const esc = (s) => CBS.escapeHTML(String(s ?? ''));
   const $ = (id) => document.getElementById(id);
@@ -375,7 +390,7 @@
           ${esc(TYPE[r.type])} · ${esc(DIR[r.direction])} · ${esc(r.allowedRoles.map(x => ROLE[x] || x).join('، '))}<br>
           الساعات: ${esc(hoursText(r.hours))}<br>
           آخر اتصال: ${esc(fmtAgo(r.lastSeenAt))}${r.firmware ? ` · برنامج <span class="ng-mono">${esc(r.firmware)}</span>` : ''}<br>
-          اليوم: ${r.today.allow} سماح · ${r.today.deny} رفض · المفتاح <span class="ng-mono">${esc(r.keyPrefix)}…</span>
+          ${r.operators?.length ? `البوّابون: ${r.operators.length}<br>` : ''}اليوم: ${r.today.allow} سماح · ${r.today.deny} رفض · المفتاح <span class="ng-mono">${esc(r.keyPrefix)}…</span>
         </div>
         <div class="ng-reader-acts">
           <button type="button" class="ui-act" onclick="startKiosk('${esc(r._id)}')"><i class="ri-smartphone-line"></i> تشغيل الهاتف كبوابة</button>
@@ -403,8 +418,21 @@
     $('rFrom').value = r.hours?.from || ''; $('rTo').value = r.hours?.to || '';
     setChecks('rDays', (r.hours?.days || []).map(String));
     show('rActiveWrap', Boolean(id)); $('rActive').checked = r.active;
+    renderOperators(r.operators || []);
     CBS.openModal('readerModal');
     setTimeout(() => $('rName').focus(), 50);
+  }
+
+  async function renderOperators(selected) {
+    const host = $('rOps');
+    if (!operators) {
+      host.innerHTML = '<span class="ng-help" style="margin:0">جارٍ التحميل…</span>';
+      try { operators = (await api('/api/nfc/gate/operators')).data || []; } catch (e) { operators = []; }
+    }
+    host.innerHTML = operators.map(o => `<label><input type="checkbox" value="${esc(o._id)}"${selected.includes(o._id) ? ' checked' : ''}> ${esc(o.name)}${o.active ? '' : ' (موقوف)'}</label>`).join('');
+    $('rOpsNote').textContent = operators.length
+      ? 'البوّاب لا يرى إلا وضع البوابة للقارئات المختارة له.'
+      : 'لا توجد حسابات بوّابين. أنشئ حساباً من «المستخدمون» بصلاحية «بوّاب».';
   }
 
   async function saveReader() {
@@ -415,7 +443,8 @@
     const body = {
       name: $('rName').value.trim(), location: $('rLocation').value.trim(),
       type: $('rType').value, direction: $('rDirection').value, allowedRoles: roles,
-      hours: { from: from || null, to: to || null, days: getChecks('rDays').map(Number) }
+      hours: { from: from || null, to: to || null, days: getChecks('rDays').map(Number) },
+      operators: getChecks('rOps')
     };
     if (!body.name) { CBS.toast('اكتب اسم القارئ', '', 'warning'); return; }
     if (editingId) body.active = $('rActive').checked;
@@ -541,13 +570,38 @@
     show('kiosk', false); document.body.style.overflow = '';
     try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* ignore */ }
     kReader = null;
+    if (IS_GATE) { loadGateReaders(false); return; }
     loadReaders(); loadEvents(true); loadSummary();
+  }
+
+  async function loadGateReaders(autoStart) {
+    try { readers = (await api('/api/nfc/gate/my-readers')).data || []; }
+    catch (e) { CBS.toast(e.message, '', 'error'); readers = []; }
+    const host = $('gateReaders');
+    if (!readers.length) {
+      host.innerHTML = CBS.emptyState({ title: 'لا توجد قارئات مُسندة إليك', text: 'اطلب من العمادة إضافتك كبوّاب على قارئ من صفحة البوابة.', icon: 'ri-door-closed-line' });
+      return;
+    }
+    host.innerHTML = readers.map(r => `<button type="button" class="ng-reader ng-gate-pick" onclick="startKiosk('${esc(r._id)}')">
+        <div class="ng-reader-head">
+          <span class="ng-dot allow"><i class="ri-door-open-line"></i></span>
+          <div class="t"><b>${esc(r.name)}</b><small>${esc(r.location || DIR[r.direction])}</small></div>
+          <i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+        </div>
+      </button>`).join('');
+    if (autoStart && readers.length === 1) startKiosk(readers[0]._id);
   }
 
   (async () => {
     if (!(await CBSNfc.serverEnabled({ fresh: true }))) {
       $('flagOff').innerHTML = CBS.emptyState({ title: 'الميزة غير مفعّلة', text: 'البوابة جزء من ميزة الحضور بالبطاقة التجريبية. فعّلها بالمتغير NFC_ATTENDANCE_ENABLED=true على الخادم.', icon: 'ri-door-open-line' });
       show('flagOff', true);
+      return;
+    }
+    if (IS_GATE) {
+      document.querySelector('.welcome-banner-body p').textContent = 'شغّل هذا الهاتف كقارئ بوابة ثم قرّب البطاقات منه';
+      show('gateView', true);
+      loadGateReaders(true);
       return;
     }
     show('mainView', true);

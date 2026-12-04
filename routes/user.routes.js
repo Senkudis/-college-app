@@ -28,7 +28,7 @@ router.post("/", authMiddleware, roleMiddleware("dean", "admin"), async (req, re
     }
 
     // التحقق من أن الأدوار صحيحة (roles قد تصل نصاً مفرداً وليس مصفوفة)
-    const validRoles = ["student", "leader", "doctor", "dean", "admin"];
+    const validRoles = ["student", "leader", "doctor", "dean", "admin", "gate"];
     const rolesArr = Array.isArray(roles) ? roles : [roles];
     const invalidRoles = rolesArr.filter(role => !validRoles.includes(role));
 
@@ -418,7 +418,7 @@ router.put("/:id", authMiddleware, roleMiddleware("dean", "admin"), async (req, 
     if (name) updateData.name = name.trim();
     if (email) updateData.email = normalizeEmail(email);
     if (roles) {
-      const validRoles = ["student", "leader", "doctor", "dean", "admin"];
+      const validRoles = ["student", "leader", "doctor", "dean", "admin", "gate"];
       const rolesArr = Array.isArray(roles) ? roles : [roles];
       const invalidRoles = rolesArr.filter(role => !validRoles.includes(role));
       

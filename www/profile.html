@@ -9,9 +9,9 @@
   <link rel="manifest" href="/manifest.json">
   <title>حسابي | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2026120401">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120401">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120401">
+  <link rel="stylesheet" href="/css/style.css?v=2026120403">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120403">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120403">
   <style>
     /* ── Profile Hero ── */
     /* صف هوية واحد بدل غلاف متدرج بفقاعات زخرفية: الاسم والدور يُقرآن من نظرة */
@@ -313,8 +313,8 @@
   </div>
 
   <!-- ── Digital Student ID Card ── -->
-  <div class="profile-section-label">بطاقة الهوية الأكاديمية الرقمية</div>
-  <div class="student-id-card" id="studentIdCard">
+  <div class="profile-section-label" data-pf-sec="id">بطاقة الهوية الأكاديمية الرقمية</div>
+  <div class="student-id-card" id="studentIdCard" data-pf-sec="id">
     <div class="id-card-header">
       <div class="id-card-brand">
         <img src="/assets/logo.png" class="id-card-logo" alt="شعار كلية النصر التقنية - جامعة النصر التقنية">
@@ -359,8 +359,8 @@
   </div>
 
   <!-- ── المستوى ── -->
-  <div class="profile-section-label">مستواي</div>
-  <div class="hm-list">
+  <div class="profile-section-label" data-pf-sec="level">مستواي</div>
+  <div class="hm-list" data-pf-sec="level">
     <div class="hm-row pf-level">
       <span class="hm-ic" data-tone="warning"><i class="ri-vip-crown-line"></i></span>
       <div class="hm-row-body">
@@ -381,13 +381,13 @@
     <div class="hm-row pf-info"><span class="pf-label">الاسم</span><span class="pf-value" id="infoName">—</span></div>
     <div class="hm-row pf-info"><span class="pf-label">البريد</span><span class="pf-value" id="infoEmail" dir="ltr">—</span></div>
     <div class="hm-row pf-info"><span class="pf-label">الصلاحية</span><span class="pf-value" id="infoRole">—</span></div>
-    <div class="hm-row pf-info"><span class="pf-label">الدفعة</span><span class="pf-value" id="batchLabel">غير محدد</span></div>
+    <div class="hm-row pf-info" data-pf-sec="batch"><span class="pf-label">الدفعة</span><span class="pf-value" id="batchLabel">غير محدد</span></div>
     <div class="hm-row pf-info"><span class="pf-label">آخر دخول</span><span class="pf-value" id="infoLastSeen">—</span></div>
   </div>
 
   <!-- ── أدوات: ما ليس في الشريط السفلي (الروابط المكررة له حُذفت) ── -->
-  <div class="profile-section-label">أدوات</div>
-  <div class="hm-list">
+  <div class="profile-section-label" data-pf-sec="tools">أدوات</div>
+  <div class="hm-list" data-pf-sec="tools">
     <a class="hm-row" id="qaBtnFinancials" href="/financials.html">
       <span class="hm-ic"><i class="ri-money-dollar-circle-line"></i></span>
       <div class="hm-row-body"><div class="hm-row-title">الرسوم والمدفوعات</div></div>
@@ -445,9 +445,9 @@
   جميع الحقوق محفوظة &copy; <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026120401"></script>
-<script src="/js/app.js?v=2026120401"></script>
-<script src="/js/socket-client.js?v=2026120401" defer></script>
+<script src="/js/shared.js?v=2026120403"></script>
+<script src="/js/app.js?v=2026120403"></script>
+<script src="/js/socket-client.js?v=2026120403" defer></script>
 <script>
   /* ===== رمز QR لبطاقة الهوية ===== */
   let idVerifyUrl = '';
@@ -688,6 +688,12 @@
   if (isDeanUser) document.querySelector('#qaBtnFinancials .hm-row-title').textContent = 'إدارة الخزينة';
   if (isDoctorUser || isDeanUser) document.getElementById('gpaRow').hidden = true;
   if (isDoctorUser) document.getElementById('qaBtnFinancials').hidden = true;
+  /* المستوى والنقاط وملخص النشاط الأكاديمي للطلاب وحدهم؛ كانت تظهر للعميد
+     والأستاذ "المستوى 1 · 0 XP" بلا معنى. والبوّاب لا يملك هوية أكاديمية ولا أدوات. */
+  const hidePf = (sec) => document.querySelectorAll(`[data-pf-sec="${sec}"]`).forEach(el => { el.hidden = true; });
+  const isStudentLike = primaryRole === 'student' || primaryRole === 'leader';
+  if (!isStudentLike) hidePf('level');
+  if (primaryRole === 'gate') { hidePf('id'); hidePf('tools'); hidePf('batch'); }
 
   // Attach batch param to quick-action links
   if (batchId) {

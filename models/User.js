@@ -33,7 +33,7 @@ const userSchema = new mongoose.Schema({
   
   roles: {
     type: [String],
-    enum: ["student", "leader", "doctor", "dean", "admin"],
+    enum: ["student", "leader", "doctor", "dean", "admin", "gate"],
     default: ["student"]
   },
   
