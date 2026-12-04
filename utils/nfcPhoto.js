@@ -63,10 +63,48 @@ async function savePhoto(userId, buffer) {
   }
 }
 
+/* ───────────── المسار السريع: نسختان جاهزتان من المتصفح ─────────────
+   ترميز JPEG بـ jimp بطيء (ثوانٍ لكل صورة على خادم مشترك)، فالمتصفح يقص ويصغّر
+   النسختين بنفسه، ونحن نتحقق من الترويسة فقط: JPEG حقيقي بالمقاس المضبوط
+   (والصغيرة baseline لأن مفكّك ESP32 لا يقرأ progressive). أي شك ← المسار البطيء. */
+function jpegInfo(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xff) return null;
+    const m = buf[i + 1];
+    if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+    const len = buf.readUInt16BE(i + 2);
+    if (len < 2) return null;
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+      return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7), baseline: m === 0xc0 || m === 0xc1 };
+    }
+    if (m === 0xda) return null; // بدأت البيانات قبل ترويسة الأبعاد
+    i += 2 + len;
+  }
+  return null;
+}
+const PREPARED_MAX = { m: 400 * 1024, s: 60 * 1024 };
+function preparedOk(buf, key) {
+  const z = SIZES[key], info = jpegInfo(buf);
+  return Boolean(info && info.w === z.w && info.h === z.h && buf.length <= PREPARED_MAX[key] && (key !== "s" || info.baseline));
+}
+/** يحفظ النسختين كما هما إن كانتا سليمتين، وإلا يعالج الكبيرة بـ jimp. يعيد "fast" أو "slow" */
+async function savePrepared(userId, mBuf, sBuf) {
+  if (preparedOk(mBuf, "m") && preparedOk(sBuf, "s")) {
+    fs.mkdirSync(photoDir(), { recursive: true });
+    fs.writeFileSync(fileOf(userId, "m"), mBuf);
+    fs.writeFileSync(fileOf(userId, "s"), sBuf);
+    return "fast";
+  }
+  await savePhoto(userId, mBuf);
+  return "slow";
+}
+
 function removePhoto(userId) {
   for (const key of Object.keys(SIZES)) {
     try { fs.unlinkSync(fileOf(userId, key)); } catch { /* غير موجودة */ }
   }
 }
 
-module.exports = { photoUrl, verifyUrl, savePhoto, removePhoto, MAX_BYTES, URL_TTL_SEC };
+module.exports = { photoUrl, verifyUrl, savePhoto, savePrepared, jpegInfo, removePhoto, MAX_BYTES, URL_TTL_SEC, SIZES };

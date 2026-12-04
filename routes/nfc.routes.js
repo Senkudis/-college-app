@@ -946,9 +946,107 @@ router.post("/cards/:id/replace", auth, role("dean", "admin"), async (req, res) 
 /* ═══════════════ صور الهوية ═══════════════ */
 const photoUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: photos.MAX_BYTES, files: 1 },
+  limits: { fileSize: photos.MAX_BYTES, files: 2 },
   fileFilter: (req, file, cb) => cb(null, /^image\/(jpeg|png)$/.test(file.mimetype))
-}).single("photo");
+}).fields([{ name: "photo", maxCount: 1 }, { name: "small", maxCount: 1 }]);
+
+/* رفع صور الدفعة دفعة واحدة: كل ملف باسم الرقم الجامعي (IT21-0457.jpg).
+   الواجهة تفحص الأسماء أولاً (match) ثم ترفع على دفعات صغيرة (bulk) مع شريط تقدّم. */
+const BULK_MAX_FILES = 10;
+const BULK_MAX_NAMES = 1500;
+const normSid = (s) => String(s || "").trim().toUpperCase().replace(/\s+/g, "");
+// "IT21-0457.jpg" و"it21-0457 (1).JPG" → IT21-0457
+function sidFromFilename(name) {
+  const base = String(name || "").split(/[\/]/).pop().replace(/\.[a-z0-9]{2,5}$/i, "").replace(/\s*\(\d+\)$/, "");
+  const sid = normSid(base);
+  return /^[A-Z0-9][A-Z0-9_.\-]{1,39}$/.test(sid) ? sid : null;
+}
+async function studentsBySid(sids) {
+  const uniq = [...new Set(sids.filter(Boolean))];
+  if (!uniq.length) return new Map();
+  const variants = [...new Set(uniq.flatMap(s => [s, s.toLowerCase()]))];
+  const users = await User.find({ studentId: { $in: variants }, deletedAt: null }).select("name studentId photoAt").lean();
+  const map = new Map(); // sid → user | "ambiguous"
+  for (const u of users) {
+    const k = normSid(u.studentId);
+    map.set(k, map.has(k) ? "ambiguous" : u);
+  }
+  return map;
+}
+function matchView(name, sid, hit, seen) {
+  if (!sid) return { name, studentId: null, status: "bad_name" };
+  if (seen.has(sid)) return { name, studentId: sid, status: "duplicate_file" };
+  seen.add(sid);
+  if (!hit) return { name, studentId: sid, status: "not_found" };
+  if (hit === "ambiguous") return { name, studentId: sid, status: "ambiguous" };
+  return { name, studentId: sid, status: "ok", user: { _id: String(hit._id), name: hit.name, hasPhoto: Boolean(hit.photoAt) } };
+}
+
+router.post("/photos/bulk/match", auth, role("dean", "admin"), async (req, res) => {
+  try {
+    const names = Array.isArray(req.body?.names) ? req.body.names.map(String) : null;
+    if (!names || !names.length) return fail(res, "أرسل أسماء الملفات", 400);
+    if (names.length > BULK_MAX_NAMES) return fail(res, `الحد الأقصى ${BULK_MAX_NAMES} صورة في المرة`, 400);
+    const sids = names.map(sidFromFilename);
+    const map = await studentsBySid(sids);
+    const seen = new Set();
+    const rows = names.map((n, i) => matchView(n, sids[i], map.get(sids[i]), seen));
+    const count = (st) => rows.filter(r => r.status === st).length;
+    return success(res, {
+      rows,
+      ok: count("ok"),
+      replacing: rows.filter(r => r.status === "ok" && r.user.hasPhoto).length,
+      problems: rows.length - count("ok")
+    });
+  } catch (err) { return serverError(res, err, "NFC photos match"); }
+});
+
+const bulkUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: photos.MAX_BYTES, files: BULK_MAX_FILES * 2 },
+  fileFilter: (req, file, cb) => cb(null, /^image\/(jpeg|png)$/.test(file.mimetype))
+}).fields([{ name: "photos", maxCount: BULK_MAX_FILES }, { name: "small", maxCount: BULK_MAX_FILES }]);
+
+router.post("/photos/bulk", auth, role("dean", "admin"), (req, res, next) => bulkUpload(req, res, (err) => {
+  if (err) {
+    const msg = err.code === "LIMIT_FILE_SIZE" ? "إحدى الصور أكبر من 6MB"
+      : (err.code === "LIMIT_FILE_COUNT" || err.code === "LIMIT_UNEXPECTED_FILE") ? `الحد ${BULK_MAX_FILES} صور في الطلب` : "تعذّر استلام الصور";
+    return fail(res, msg, 400);
+  }
+  next();
+}), async (req, res) => {
+  try {
+    const files = req.files?.photos || [];
+    if (!files.length) return fail(res, "أرفق صوراً JPG أو PNG", 400);
+    // النسخة الصغيرة الجاهزة لكل صورة (إن أرسلها المتصفح) مربوطة باسم الملف
+    const smallOf = new Map((req.files?.small || []).map(f => [f.originalname, f.buffer]));
+    const sids = files.map(f => sidFromFilename(f.originalname));
+    const map = await studentsBySid(sids);
+    const seen = new Set();
+    const results = [];
+    let saved = 0;
+    // واحدة تلو الأخرى: معالجة الصور تستهلك ذاكرة، والخادم مشترك
+    for (let i = 0; i < files.length; i++) {
+      const r = matchView(files[i].originalname, sids[i], map.get(sids[i]), seen);
+      if (r.status === "ok") {
+        try {
+          await photos.savePrepared(r.user._id, files[i].buffer, smallOf.get(files[i].originalname));
+          await User.updateOne({ _id: r.user._id }, { $set: { photoAt: new Date() } });
+          saved += 1;
+        } catch (e) {
+          if (e?.status !== 400) throw e;
+          Object.assign(r, { status: "bad_image", message: e.message });
+        }
+      }
+      results.push(r);
+    }
+    if (saved) {
+      gate.clearCardCache();
+      await audit(req.user.id, "photo.bulk", "user", null, { saved, files: files.length });
+    }
+    return success(res, { saved, results });
+  } catch (err) { return serverError(res, err, "NFC photos bulk"); }
+});
 
 // العميد/المسؤول يرفع صورة الطالب (من الكاميرا أو ملف). الطالب لا يملك تغيير صورته
 router.post("/photos/:userId", auth, role("dean", "admin"), (req, res, next) => photoUpload(req, res, (err) => {
@@ -957,10 +1055,11 @@ router.post("/photos/:userId", auth, role("dean", "admin"), (req, res, next) => 
 }), async (req, res) => {
   try {
     if (!isId(req.params.userId)) return fail(res, "معرّف غير صالح", 400);
-    if (!req.file) return fail(res, "أرفق صورة JPG أو PNG", 400);
+    const main = req.files?.photo?.[0];
+    if (!main) return fail(res, "أرفق صورة JPG أو PNG", 400);
     const user = await User.findOne({ _id: req.params.userId, deletedAt: null }).select("_id name").lean();
     if (!user) return notFound(res, "المستخدم غير موجود");
-    await photos.savePhoto(user._id, req.file.buffer);
+    await photos.savePrepared(user._id, main.buffer, req.files?.small?.[0]?.buffer);
     const photoAt = new Date();
     await User.updateOne({ _id: user._id }, { $set: { photoAt } });
     gate.clearCardCache();

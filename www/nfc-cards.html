@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>بطاقات الطلاب | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026120405">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026120405">
-  <link rel="stylesheet" href="/css/ui.css?v=2026120405">
+  <link rel="stylesheet" href="/css/style.css?v=2026120406">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120406">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120406">
   <style>
     .nc-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
     .nc-field { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
@@ -33,6 +33,18 @@
     .nc-photo-side { display:flex; flex-direction:column; gap:8px; min-width:0; }
     .nc-photo-side p { margin:0; font-size:.8rem; color:var(--text-muted); line-height:1.7; }
     .nc-photo-btns { display:flex; gap:8px; flex-wrap:wrap; }
+    .np-stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+    .np-stats div { background:var(--bg-hover); border-radius:14px; padding:10px; text-align:center; }
+    .np-stats b { display:block; font-size:1.4rem; font-weight:900; color:var(--text-main); }
+    .np-stats span { font-size:.75rem; color:var(--text-muted); }
+    .np-stats div[data-tone="warn"] { background:var(--warning-bg); }
+    .np-stats div[data-tone="warn"] b { color:var(--warning-text); }
+    .np-sub { font-weight:800; font-size:.85rem; margin:14px 2px 6px; color:var(--warning-text); }
+    .np-progress { margin-top:12px; }
+    .np-bar { height:10px; border-radius:999px; background:var(--bg-hover); overflow:hidden; }
+    .np-bar span { display:block; height:100%; width:0; background:var(--primary, #0e7490); transition:width .3s; }
+    .np-ptext { font-size:.8rem; color:var(--text-muted); margin-top:6px; text-align:center; font-variant-numeric:tabular-nums; }
+    .np-done { font-weight:800; color:var(--success-text); display:flex; align-items:center; gap:8px; }
     .nc-thumb { width:40px; height:40px; border-radius:12px; object-fit:cover; flex:0 0 40px; }
     .nc-actions .btn { justify-content:center; display:flex; gap:6px; align-items:center; }
     .nc-hidden { display:none !important; }
@@ -75,6 +87,7 @@
       <button type="button" class="active" data-tab="list" role="tab">البطاقات</button>
       <button type="button" data-tab="issue" role="tab">ربط بطاقة</button>
       <button type="button" data-tab="import" role="tab">استيراد ملف</button>
+      <button type="button" data-tab="photos" role="tab">الصور</button>
     </div>
 
     <!-- ===== القائمة ===== -->
@@ -130,6 +143,17 @@
       </div>
       <div id="importResult" style="margin-top:12px"></div>
     </section>
+
+    <!-- ===== صور الدفعة ===== -->
+    <section id="tab-photos" class="nc-hidden">
+      <div class="ui-card">
+        <p class="nc-help">صوّر الطلاب، ثم سمِّ كل صورة برقمه الجامعي، مثل <bdi class="nc-mono">IT21-0457.jpg</bdi>، واختر الصور كلها مرة واحدة.
+          نطابق الأسماء أولاً ولا يُرفع شيء قبل تأكيدك. الصور تُصغَّر على جهازك قبل الرفع.</p>
+        <label class="ui-act" style="width:100%;cursor:pointer;justify-content:center"><i class="ri-image-add-line"></i> <span id="photoPick">اختيار الصور (JPG أو PNG)</span>
+          <input type="file" id="photoFiles" accept="image/jpeg,image/png" multiple hidden onchange="onPhotoFiles(this)"></label>
+      </div>
+      <div id="photoResult" style="margin-top:12px"></div>
+    </section>
   </div>
 </div>
 
@@ -149,9 +173,9 @@
   جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026120405"></script>
-<script src="/js/app.js?v=2026120405"></script>
-<script src="/js/nfc-reader.js?v=2026120405"></script>
+<script src="/js/shared.js?v=2026120406"></script>
+<script src="/js/app.js?v=2026120406"></script>
+<script src="/js/nfc-reader.js?v=2026120406"></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'admin'] });
 
@@ -174,7 +198,7 @@
 
   document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
-    ['list', 'issue', 'import'].forEach(t => show('tab-' + t, t === b.dataset.tab));
+    ['list', 'issue', 'import', 'photos'].forEach(t => show('tab-' + t, t === b.dataset.tab));
     CBSNfc.stop().catch(() => {});
     if (b.dataset.tab === 'issue') loadStudents();
   }));
@@ -252,13 +276,113 @@
     CBS.openModal('cardModal');
   }
 
+  /* ===== صور الدفعة دفعة واحدة ===== */
+  /* الجهاز يجهّز النسختين النهائيتين (360×450 للشاشات و120×150 لقارئ ESP32) بقص من الوسط:
+     صورة كاميرا 4MB تصير ~40KB، فيسرع الرفع على الشبكة الضعيفة، والخادم يحفظهما دون معالجة
+     (معالجة الصور على الخادم المشترك تأخذ ثواني لكل صورة). */
+  async function preparePhoto(file) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const cut = async (w, h, q) => {
+        const k = Math.max(w / bmp.width, h / bmp.height);
+        const sw = w / k, sh = h / k;
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+        g.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, w, h);
+        return new Promise(r => c.toBlob(r, 'image/jpeg', q));
+      };
+      const m = await cut(360, 450, 0.86), s = await cut(120, 150, 0.8);
+      bmp.close && bmp.close();
+      return m && s ? { m, s } : { m: file };
+    } catch { return { m: file }; } // متصفح قديم: نرفع الأصل والخادم يتولى القص (أبطأ)
+  }
+
+  const PROBLEM = {
+    bad_name: 'اسم الملف ليس رقماً جامعياً',
+    not_found: 'لا يوجد طالب بهذا الرقم',
+    ambiguous: 'الرقم مسجّل لأكثر من حساب',
+    duplicate_file: 'صورة أخرى بالرقم نفسه',
+    bad_image: 'ليست صورة صالحة'
+  };
+  let bulk = null; // { files: Map(name → File), match }
+  function problemList(rows) {
+    const bad = rows.filter(r => r.status !== 'ok');
+    if (!bad.length) return '';
+    return `<div class="np-sub">تحتاج مراجعة (${bad.length})</div><div class="hm-list">${bad.slice(0, 200).map(r => `<div class="hm-row"><div class="hm-row-body">
+      <div class="hm-row-title"><bdi class="nc-mono">${esc(r.name)}</bdi></div>
+      <div class="hm-row-meta">${esc(r.message || PROBLEM[r.status] || r.status)}</div></div></div>`).join('')}</div>`;
+  }
+  async function onPhotoFiles(input) {
+    const list = [...(input.files || [])].filter(f => /^image\/(jpeg|png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name));
+    const host = $('photoResult');
+    $('photoPick').textContent = list.length ? `${list.length} صورة مختارة · اضغط للتغيير` : 'اختيار الصور (JPG أو PNG)';
+    if (!list.length) { host.innerHTML = ''; return; }
+    host.innerHTML = '<div class="ui-card"><i class="ri-loader-4-line"></i> نطابق الأسماء بالأرقام الجامعية…</div>';
+    try {
+      const m = (await api('/api/nfc/photos/bulk/match', 'POST', { names: list.map(f => f.name) })).data;
+      bulk = { files: new Map(list.map(f => [f.name, f])), match: m };
+      host.innerHTML = `<div class="ui-card">
+        <div class="np-stats">
+          <div><b>${m.ok}</b><span>جاهزة للرفع</span></div>
+          <div><b>${m.replacing}</b><span>تستبدل صورة قديمة</span></div>
+          <div data-tone="${m.problems ? 'warn' : ''}"><b>${m.problems}</b><span>تحتاج مراجعة</span></div>
+        </div>
+        ${m.ok ? `<button type="button" class="ui-primary" id="bulkBtn" style="width:100%;min-height:50px;margin-top:12px" onclick="runBulkPhotos()"><i class="ri-upload-cloud-2-line"></i> رفع ${m.ok} صورة</button>` : ''}
+        <div class="np-progress nc-hidden" id="bulkProg"><div class="np-bar"><span id="bulkBar"></span></div><div class="np-ptext" id="bulkText"></div></div>
+        ${problemList(m.rows)}
+      </div>`;
+    } catch (e) { host.innerHTML = ''; CBS.toast(e.message, '', 'error'); }
+  }
+  async function runBulkPhotos() {
+    if (!bulk) return;
+    const todo = bulk.match.rows.filter(r => r.status === 'ok').map(r => bulk.files.get(r.name)).filter(Boolean);
+    const btn = $('bulkBtn'); if (btn) btn.disabled = true;
+    $('photoFiles').disabled = true;
+    show('bulkProg', true);
+    const CHUNK = 8;
+    let done = 0, saved = 0;
+    const failed = [];
+    const step = () => { $('bulkBar').style.width = Math.round(done / todo.length * 100) + '%'; $('bulkText').textContent = `${done} من ${todo.length}`; };
+    step();
+    for (let i = 0; i < todo.length; i += CHUNK) {
+      const part = todo.slice(i, i + CHUNK);
+      const fd = new FormData();
+      for (const f of part) {
+        const p = await preparePhoto(f);
+        fd.append('photos', p.m, f.name);
+        if (p.s) fd.append('small', p.s, f.name);
+      }
+      try {
+        const res = await fetch((typeof API_BASE !== 'undefined' ? API_BASE : '') + '/api/nfc/photos/bulk',
+          { method: 'POST', headers: { Authorization: 'Bearer ' + CBS.getToken() }, body: fd });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok || j.success === false) throw new Error(j.message || 'تعذّر الرفع');
+        saved += j.data.saved;
+        failed.push(...j.data.results.filter(r => r.status !== 'ok'));
+      } catch (e) {
+        failed.push(...part.map(f => ({ name: f.name, status: 'error', message: e.message })));
+      }
+      done += part.length; step();
+    }
+    $('photoFiles').disabled = false; $('photoFiles').value = ''; $('photoPick').textContent = 'اختيار الصور (JPG أو PNG)';
+    bulk = null;
+    $('photoResult').innerHTML = `<div class="ui-card">
+      <div class="np-done"><i class="ri-checkbox-circle-fill"></i> حُفظت ${saved} صورة${failed.length ? ` · لم تُرفع ${failed.length}` : ''}</div>
+      ${failed.length ? '<p class="nc-help" style="margin-top:8px">صحّح أسماء هذه الملفات أو أعد اختيارها؛ ما حُفظ لن يُرفع مرة أخرى إلا إن اخترته.</p>' + problemList(failed) : ''}
+    </div>`;
+    CBS.toast(`حُفظت ${saved} صورة`, '', failed.length ? 'warning' : 'success');
+    loadCards();
+  }
+
   const photoSrc = (u) => (typeof API_BASE !== 'undefined' ? API_BASE : '') + u;
   async function uploadPhoto(userId, input) {
     const file = input.files && input.files[0];
     if (!file) return;
-    if (file.size > 6 * 1024 * 1024) { CBS.toast('حجم الصورة أكبر من 6MB', '', 'error'); return; }
     const frame = $('cmPhoto'); if (frame) frame.innerHTML = '<i class="ri-loader-4-line"></i>';
-    const fd = new FormData(); fd.append('photo', file);
+    const p = await preparePhoto(file);
+    if (p.m.size > 6 * 1024 * 1024) { CBS.toast('حجم الصورة أكبر من 6MB', '', 'error'); await reopenFor(userId); return; }
+    const fd = new FormData(); fd.append('photo', p.m, 'photo.jpg');
+    if (p.s) fd.append('small', p.s, 'photo.jpg');
     try {
       const res = await fetch((typeof API_BASE !== 'undefined' ? API_BASE : '') + '/api/nfc/photos/' + encodeURIComponent(userId),
         { method: 'POST', headers: { Authorization: 'Bearer ' + CBS.getToken() }, body: fd });

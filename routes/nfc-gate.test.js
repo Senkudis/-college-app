@@ -9,6 +9,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const mongoose = require("mongoose");
 const crypto = require("crypto");
+const fs = require("fs");
 const { resetDB, startServer, stopServer, seedUser, getStore } = require("./test-helper");
 const gate = require("../utils/nfcGate");
 
@@ -420,6 +421,76 @@ test.describe("ID photos", () => {
     assert.strictEqual((await fetch(baseUrl + before)).status, 404, "old signed link stops working once the file is gone");
     const after = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.dean, { uid: UID.s1 });
     assert.strictEqual(after.data.data.person.photo, null);
+  });
+});
+
+test.describe("Bulk photos by student ID", () => {
+  async function png(w = 300, h = 400) {
+    const { Jimp } = require("jimp");
+    return new Blob([await new Jimp({ width: w, height: h, color: 0x22aa66ff }).getBuffer("image/png")], { type: "image/png" });
+  }
+  test.before(async () => {
+    const User = mongoose.model("User");
+    await User.updateOne({ _id: U.s2Id }, { $set: { studentId: "IT21-0900" } });
+    await User.updateOne({ _id: U.expId }, { $set: { studentId: "IT21-0901" } });
+  });
+
+  test("match reads student IDs from file names and reports problems before any upload", async () => {
+    const names = ["IT21-0900.jpg", "it21-0901 (1).JPG", "IT21-0900.png", "XX99-0000.jpg", "صورة الطالب.jpg"];
+    let r = await post("/api/nfc/photos/bulk/match", U.dean, { names });
+    assert.strictEqual(r.status, 200, r.text);
+    const st = r.data.data.rows.map(x => x.status);
+    assert.deepStrictEqual(st, ["ok", "ok", "duplicate_file", "not_found", "bad_name"]);
+    assert.strictEqual(r.data.data.rows[1].user._id, U.expId, "case and (1) suffix are ignored");
+    assert.strictEqual(r.data.data.ok, 2);
+    assert.strictEqual(r.data.data.problems, 3);
+    assert.strictEqual((await post("/api/nfc/photos/bulk/match", U.s1, { names })).status, 403);
+    assert.strictEqual((await post("/api/nfc/photos/bulk/match", U.dean, { names: [] })).status, 400);
+  });
+
+  test("browser-prepared copies are stored as-is; anything off falls back to server processing", async () => {
+    const { Jimp } = require("jimp");
+    const photos = require("../utils/nfcPhoto");
+    const jpg = async (w, h) => new Jimp({ width: w, height: h, color: 0xaa5533ff }).getBuffer("image/jpeg", { quality: 80 });
+    const m = await jpg(360, 450), sm = await jpg(120, 150);
+    assert.deepStrictEqual(photos.jpegInfo(m), { w: 360, h: 450, baseline: true });
+    assert.strictEqual(photos.jpegInfo(Buffer.from("nope")), null);
+
+    const send = async (small) => {
+      const fd = new FormData();
+      fd.append("photos", new Blob([m], { type: "image/jpeg" }), "IT21-0901.jpg");
+      if (small) fd.append("small", new Blob([small], { type: "image/jpeg" }), "IT21-0901.jpg");
+      const r = await fetch(`${baseUrl}/api/nfc/photos/bulk`, { method: "POST", headers: { Authorization: `Bearer ${U.dean}` }, body: fd });
+      return r.json();
+    };
+    const file = (k) => require("path").join(process.env.NFC_PHOTO_DIR, `${U.expId}${k === "s" ? ".s" : ""}.jpg`);
+    assert.strictEqual((await send(sm)).data.saved, 1);
+    assert.ok(fs.readFileSync(file("m")).equals(m), "fast path keeps the browser's bytes");
+    assert.ok(fs.readFileSync(file("s")).equals(sm));
+    // نسخة صغيرة بمقاس خاطئ: الخادم يعيد توليدها بنفسه
+    assert.strictEqual((await send(await jpg(200, 200))).data.saved, 1);
+    assert.deepStrictEqual(photos.jpegInfo(fs.readFileSync(file("s"))).w, 120);
+  });
+
+  test("bulk upload saves matched photos and reports the rest", async () => {
+    const fd = new FormData();
+    fd.append("photos", await png(), "IT21-0900.png");
+    fd.append("photos", await png(), "XX99-0000.png");
+    fd.append("photos", await png(30, 30), "IT21-0901.png");
+    const res = await fetch(`${baseUrl}/api/nfc/photos/bulk`, { method: "POST", headers: { Authorization: `Bearer ${U.dean}` }, body: fd });
+    const j = await res.json();
+    assert.strictEqual(res.status, 200, JSON.stringify(j));
+    assert.strictEqual(j.data.saved, 1);
+    assert.deepStrictEqual(j.data.results.map(x => x.status), ["ok", "not_found", "bad_image"]);
+    const k = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.dean, { uid: UID.s2, direction: "in" });
+    assert.ok(k.data.data.person.photo, "the gate now shows the bulk-uploaded photo");
+    const m = await post("/api/nfc/photos/bulk/match", U.dean, { names: ["IT21-0900.jpg"] });
+    assert.strictEqual(m.data.data.replacing, 1, "a second pass is flagged as replacing");
+
+    const many = new FormData();
+    for (let i = 0; i < 11; i++) many.append("photos", await png(), `IT21-0900-${i}.png`);
+    const tooMany = await fetch(`${baseUrl}/api/nfc/photos/bulk`, { method: "POST", headers: { Authorization: `Bearer ${U.dean}` }, body: many });
+    assert.strictEqual(tooMany.status, 400);
   });
 });
 
