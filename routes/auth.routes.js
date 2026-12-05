@@ -22,6 +22,9 @@ const { logActivity } = require("../utils/activityLogger");
 // إعدادات JWT
 const JWT_SECRET = process.env.JWT_SECRET;
 const REFRESH_SECRET = process.env.REFRESH_SECRET;
+/* توكن الوصول قصير (كان 7 أيام): إن سُرق من التخزين المحلي تنتهي فائدته
+   خلال دقائق. الواجهة تجدده بصمت قبل انتهائه عبر /auth/refresh. */
+const ACCESS_TTL = process.env.ACCESS_TOKEN_TTL || "30m";
 
 if (!JWT_SECRET || !REFRESH_SECRET) {
   console.error(" JWT_SECRET و REFRESH_SECRET مطلوبان في متغيرات البيئة");
@@ -261,7 +264,7 @@ router.post("/login",
       sessionId
     };
 
-    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: ACCESS_TTL });
     const refreshToken = jwt.sign(payload, REFRESH_SECRET, { expiresIn: "30d" });
 
     // تسجيل نشاط تسجيل الدخول وتحديث ستريك كيدي
@@ -361,7 +364,7 @@ router.post("/refresh", async (req, res) => {
       firstLogin: decoded.firstLogin,
       sessionId: decoded.sessionId
     };
-    const newToken = jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
+    const newToken = jwt.sign(payload, JWT_SECRET, { expiresIn: ACCESS_TTL });
     res.json({ success: true, accessToken: newToken, refreshToken });
   } catch (err) {
     res.status(401).json({ success: false, message: "جلسة منتهية، يرجى تسجيل الدخول مجدداً" });

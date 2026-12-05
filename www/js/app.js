@@ -1099,7 +1099,9 @@ const CBS = {
         headers,
         credentials: 'include' // refreshToken في httpOnly cookie
       });
-      if (!res.ok) throw new Error('Refresh failed');
+      /* رفض صريح من الخادم فقط يعني انتهاء الجلسة. انقطاع الشبكة لا يُخرج
+         المستخدم: التوكن قصير الآن، والتطبيق يُفتح كثيراً على شبكة ضعيفة. */
+      if (!res.ok) { const e = new Error('Refresh failed'); e.authRejected = (res.status === 401 || res.status === 403); throw e; }
       const data = await res.json();
       localStorage.setItem('token', data.accessToken);
       if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken);
@@ -1109,11 +1111,35 @@ const CBS = {
     } catch (err) {
       CBS._refreshQueue.forEach(p => p.reject(err));
       CBS._refreshQueue = [];
-      CBS.logout(false);
+      if (err && err.authRejected) CBS.logout(false);
       throw err;
     } finally {
       CBS._isRefreshing = false;
     }
+  },
+
+  /* تجديد استباقي: توكن الوصول 30 دقيقة، وبعض الصفحات ترسله مباشرة (رفع
+     الملفات) دون المرور بـ apiGet. نجدده قبل انتهائه بدقيقتين، وعند العودة
+     للتطبيق، فلا يصل أي طلب بتوكن منتهٍ. */
+  _tokenExp() {
+    try {
+      const t = CBS.getToken(); if (!t) return 0;
+      const p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return (p.exp || 0) * 1000;
+    } catch (e) { return 0; }
+  },
+  _refreshTimer: null,
+  scheduleTokenRefresh() {
+    clearTimeout(CBS._refreshTimer);
+    const exp = CBS._tokenExp();
+    if (!exp) return;
+    const wait = exp - Date.now() - 120000;
+    const run = () => {
+      if (!navigator.onLine) { CBS._refreshTimer = setTimeout(run, 30000); return; }
+      CBS._tryRefreshToken().then(() => CBS.scheduleTokenRefresh())
+        .catch(err => { if (!(err && err.authRejected)) CBS._refreshTimer = setTimeout(run, 30000); });
+    };
+    if (wait <= 0) run(); else CBS._refreshTimer = setTimeout(run, Math.min(wait, 2147000000));
   },
 
   async _fetchWithTimeout(url, options = {}) {
@@ -4936,4 +4962,13 @@ if (document.readyState === 'loading') {
     }
     return p;
   };
+})();
+
+/* تجديد التوكن قبل انتهائه: عند التحميل وعند العودة للتطبيق */
+(function () {
+  if (typeof CBS === 'undefined' || !CBS.scheduleTokenRefresh) return;
+  if (CBS.getToken()) CBS.scheduleTokenRefresh();
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && CBS.getToken()) CBS.scheduleTokenRefresh();
+  });
 })();

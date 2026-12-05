@@ -1,5 +1,5 @@
 // Service Worker for CBS College LMS — v2.8.0 (Offline + Speed Boost)
-const CACHE_VERSION = 'cbs-v2.8.0.18';
+const CACHE_VERSION = 'cbs-v2.8.0.19';
 const STATIC_CACHE  = CACHE_VERSION + '-static';
 const API_CACHE     = CACHE_VERSION + '-api';
 const FILES_CACHE   = 'cbs-offline-files'; // الثبات للحفاظ على الملفات المحملة يدوياً
@@ -411,11 +411,27 @@ self.addEventListener('sync', (event) => {
             formData.append('notes', sub.notes);
             if (sub.file) formData.append('file', sub.file, sub.fileName || 'offline-file');
             
-            const res = await fetch('/api/submissions/submit', {
+            let res = await fetch('/api/submissions/submit', {
               method: 'POST',
               headers: { Authorization: 'Bearer ' + sub.token },
               body: formData
             });
+            /* التوكن المحفوظ مع التسليم قصير العمر (30 دقيقة): نجدده بكوكي
+               التجديد ونعيد المحاولة مرة، وإلا بقي التسليم عالقاً للأبد. */
+            if (res.status === 401) {
+              const r = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
+              if (r.ok) {
+                const d = await r.json();
+                if (d && d.accessToken) {
+                  sub.token = d.accessToken;
+                  res = await fetch('/api/submissions/submit', {
+                    method: 'POST',
+                    headers: { Authorization: 'Bearer ' + d.accessToken },
+                    body: formData
+                  });
+                }
+              }
+            }
             if (res.ok) await deleteSubmission(sub.id);
           } catch (e) {
             console.error('Sync failed for submission', e);

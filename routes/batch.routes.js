@@ -12,7 +12,8 @@ const isDeanLevel = (user) => user.roles.includes("dean") || user.roles.includes
 // ==========================================
 router.get("/public/list", async (req, res) => {
   try {
-    const batches = await Batch.find({ status: { $ne: "archived" } }).select("name code _id").sort({ createdAt: -1 }).lean();
+    /* دفعة مراجعي المتاجر (APPREVIEW) لا تظهر في التسجيل العام */
+    const batches = await Batch.find({ status: { $ne: "archived" }, code: { $nin: ["APPREVIEW"] } }).select("name code _id").sort({ createdAt: -1 }).lean();
     res.json({ success: true, batches });
   } catch (err) {
     res.status(500).json({ success: false, message: "فشل جلب الدفعات" });
