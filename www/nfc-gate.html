@@ -133,6 +133,8 @@
     .ng-k-who { min-width:0; display:flex; flex-direction:column; gap:4px; }
     .ng-k-who b { font-size:clamp(1.2rem, 5vw, 1.55rem); font-weight:900; line-height:1.35; overflow-wrap:anywhere; }
     .ng-k-who span { font-size:.88rem; opacity:.85; }
+    .ng-k-mis { margin-top:14px; width:100%; min-height:46px; display:flex; align-items:center; justify-content:center; gap:8px; border-radius:14px; border:1px solid rgba(255,255,255,.55); background:rgba(0,0,0,.18); color:#fff; font:inherit; font-weight:800; cursor:pointer; }
+    .ng-k-mis:disabled { opacity:.6; cursor:default; }
     .ng-k-facts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:16px 0 0; }
     .ng-k-facts div { background:rgba(0,0,0,.16); border-radius:14px; padding:10px 12px; min-width:0; }
     .ng-k-facts div.wide { grid-column:1 / -1; }
@@ -310,6 +312,7 @@
       <div class="ng-k-who"><b id="kName"></b><span id="kRole"></span></div>
     </div>
     <dl class="ng-k-facts" id="kFacts"></dl>
+    <button type="button" class="ng-k-mis ng-hidden" id="kMis" onclick="kReportMismatch()"><i class="ri-user-unfollow-line"></i> الصورة لا تطابق حامل البطاقة</button>
   </div>
   <div class="ng-hidden" id="kDirWrap">
     <button type="button" class="ng-k-dir" id="kDir" data-dir="in" aria-describedby="kDirHint"><i class="ri-login-box-line" id="kDirIcon"></i><span id="kDirLabel">دخول</span><i class="ri-lock-line"></i></button>
@@ -656,6 +659,10 @@
     ];
     if (d.lastPass) facts.push([`آخر ${DIR[d.lastPass.direction] || 'مرور'}`, sinceText(d.lastPass.at) + (d.lastPass.sameReader ? '' : ' · بوابة أخرى'), '', 'wide']);
     else facts.push(['آخر مرور', 'أول مرور مسجّل', '', 'wide']);
+    // البوّاب يقارن الوجه بالصورة: زر الإبلاغ يظهر فقط لمرور مسموح عليه صورة
+    const mis = $('kMis');
+    mis.disabled = false; mis.dataset.event = d.eventId || ''; mis.dataset.name = p.name || '';
+    show('kMis', Boolean(d.eventId && p.photo && d.decision === 'allow'));
     $('kFacts').innerHTML = facts.map(f => `<div class="${f[3] || ''}"><dt>${esc(f[0])}</dt><dd class="${f[2]}">${esc(f[1])}</dd></div>`).join('');
     show('kCard', true);
     $('kiosk').classList.add('has-card');
@@ -723,7 +730,7 @@
       else kState('deny', d.message, d.person ? '' : (d.uidSuffix ? `البطاقة المنتهية بـ ${d.uidSuffix}` : ''), 'ri-close-line');
       kPersonCard(d);
       kAddRecent(d);
-      hold = d.person ? (allow ? 3200 : 4200) : 2800;
+      hold = d.person ? (allow ? (d.person.photo ? 4500 : 3200) : 4200) : 2800;
       $('kUid').value = '';
     } catch (e) {
       CBSNfc.feedback('bad');
@@ -732,6 +739,24 @@
       kBusy = false;
       kResetTimer = setTimeout(kIdle, hold);
     }
+  }
+
+  async function kReportMismatch() {
+    const btn = $('kMis'), ev = btn.dataset.event;
+    if (!ev) return;
+    clearTimeout(kResetTimer);
+    if (!confirm('تسجيل أن حامل البطاقة ليس ' + (btn.dataset.name || 'صاحبها') + '؟ يصل تنبيه للعميد.')) { kResetTimer = setTimeout(kIdle, 1500); return; }
+    btn.disabled = true;
+    try {
+      await api('/api/nfc/gate/events/' + encodeURIComponent(ev) + '/photo-mismatch', 'POST', {});
+      CBSNfc.feedback('bad');
+      kState('deny', 'سُجّل عدم التطابق', 'أوقف حامل البطاقة وتحقق من هويته', 'ri-user-unfollow-line');
+      show('kMis', false);
+    } catch (e) {
+      btn.disabled = false;
+      $('kNote').textContent = e.message;
+    }
+    kResetTimer = setTimeout(kIdle, 5000);
   }
 
   async function stopKiosk() {

@@ -280,6 +280,20 @@ test.describe("Sessions, taps and approval", () => {
     assert.ok(getStore("NfcAudit").some(a => a.action === "session.manual"));
   });
 
+  test("photo mismatch flags the tap, marks the student absent, and is audited", async () => {
+    let r = await post(`/api/nfc/sessions/${sessionId}/photo-mismatch`, U.doc2, { user_id: U.s2Id });
+    assert.strictEqual(r.status, 403, "only the session's doctor");
+    r = await post(`/api/nfc/sessions/${sessionId}/photo-mismatch`, U.doc1, { user_id: U.s4Id });
+    assert.strictEqual(r.status, 404, "no accepted tap to flag");
+    r = await post(`/api/nfc/sessions/${sessionId}/photo-mismatch`, U.doc1, { user_id: U.s2Id, note: "شخص آخر" });
+    assert.strictEqual(r.status, 200, r.text);
+    const row = r.data.data.roster.find(x => x._id === U.s2Id);
+    assert.strictEqual(row.status, "absent");
+    const tap = getStore("NfcTap").find(t => t.result === "accepted" && String(t.user) === U.s2Id);
+    assert.ok(tap.flags.includes("photo_mismatch"), "the original tap stays, flagged");
+    assert.ok(getStore("NfcAudit").some(a => a.action === "session.photo_mismatch"));
+  });
+
   test("closed session rejects live taps; offline sync inside the window is accepted and idempotent", async () => {
     const tappedAt = new Date().toISOString();
     let r = await post(`/api/nfc/sessions/${sessionId}/close`, U.doc1);
@@ -321,7 +335,7 @@ test.describe("Sessions, taps and approval", () => {
     assert.strictEqual(att.length, 1, "one record per subject/day");
     const st = new Map(att[0].students.map(s => [String(s.student), s.status]));
     assert.strictEqual(st.get(U.s1Id), "present");
-    assert.strictEqual(st.get(U.s2Id), "present");
+    assert.strictEqual(st.get(U.s2Id), "absent", "photo mismatch overrides the card tap");
     assert.strictEqual(st.get(U.s7Id), "present", "offline-synced tap counts");
     assert.strictEqual(st.get(U.s6Id), "present", "never downgraded");
     assert.strictEqual(st.get(U.s4Id), "absent");
@@ -337,6 +351,22 @@ test.describe("Sessions, taps and approval", () => {
     const r = await api("/api/attendance/history", { token: U.s7 });
     assert.strictEqual(r.status, 200);
     assert.ok(JSON.stringify(r.data).includes(subjectId));
+  });
+
+  test("trial metrics: dean only, with latency, offline sync and mismatches", async () => {
+    assert.strictEqual((await api("/api/nfc/metrics", { token: U.doc1 })).status, 403);
+    const r = await api("/api/nfc/metrics?days=7&manual_sec=8", { token: U.dean });
+    assert.strictEqual(r.status, 200, r.text);
+    const L = r.data.data.lecture;
+    assert.ok(L.taps > 0);
+    assert.ok(L.latency.samples >= 1, "live taps record server latency");
+    assert.ok(L.latency.median < 1000);
+    assert.ok(L.offlineSync.total >= 4);
+    assert.ok(L.offlineSync.ok >= 2);
+    assert.strictEqual(L.flags.photoMismatch, 1);
+    assert.ok(L.rejectReasons.unknown_card >= 1);
+    assert.strictEqual(L.timeSaved.assumptionManualSecondsPerStudent, 8);
+    assert.ok(L.sessions.approved >= 1);
   });
 
   test("CSV export has a BOM and the roster", async () => {

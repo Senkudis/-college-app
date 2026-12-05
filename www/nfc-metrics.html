@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <script>if(localStorage.getItem('darkMode')==='true' || (!localStorage.getItem('darkMode') && window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.setAttribute('data-theme', 'dark');}</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>مقاييس تجربة البطاقة | كلية النصر التقنية</title>
+  <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css?v=2026120501">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120501">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120501">
+  <style>
+    .nm-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .nm-tools label { font-size: .8rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+    .nm-tools select, .nm-tools input { min-height: 42px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--hm-surface, var(--bg-card)); color: var(--text-main); font: inherit; }
+    .nm-tools input { width: 70px; text-align: center; }
+    .nm-sec { margin: 18px 2px 8px; font-size: .95rem; font-weight: 900; color: var(--text-main); display: flex; align-items: center; gap: 8px; }
+    .nm-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 520px) { .nm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .nm-kpi { background: var(--hm-surface, var(--bg-card)); border: 1px solid var(--border); border-radius: 14px; padding: 12px 10px; min-width: 0; }
+    .nm-kpi b { display: block; font-size: 1.35rem; font-weight: 900; color: var(--text-main); font-variant-numeric: tabular-nums; }
+    .nm-kpi span { display: block; font-size: .74rem; color: var(--text-muted); margin-top: 2px; line-height: 1.5; }
+    .nm-kpi small { display: block; font-size: .7rem; color: var(--text-muted); margin-top: 4px; }
+    .nm-kpi[data-tone="ok"] b { color: var(--success-text); }
+    .nm-kpi[data-tone="warning"] b { color: var(--warning-text); }
+    .nm-kpi[data-tone="danger"] b { color: var(--danger-text); }
+    .nm-bars { background: var(--hm-surface, var(--bg-card)); border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; }
+    .nm-bar { display: grid; grid-template-columns: minmax(110px, 38%) 1fr auto; gap: 10px; align-items: center; padding: 7px 0; font-size: .82rem; color: var(--text-main); }
+    .nm-bar + .nm-bar { border-top: 1px solid var(--border); }
+    .nm-track { height: 8px; border-radius: 6px; background: var(--bg-hover); overflow: hidden; }
+    .nm-fill { height: 100%; border-radius: 6px; background: var(--primary); }
+    .nm-bar b { font-variant-numeric: tabular-nums; min-width: 34px; text-align: end; }
+    .nm-empty { font-size: .82rem; color: var(--text-muted); padding: 8px 0; }
+    .nm-note { font-size: .76rem; color: var(--text-muted); line-height: 1.8; margin-top: 14px; }
+    .nm-note li { margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+
+<header class="main-header">
+  <div class="header-brand">
+    <img src="/assets/logo.png" class="header-logo" alt="شعار كلية النصر التقنية - جامعة النصر التقنية">
+    <div class="header-title-group">
+      <strong>كلية النصر التقنية</strong>
+      <small>مقاييس تجربة البطاقة</small>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn-icon" onclick="CBS.toggleDark()" title="الوضع الليلي" aria-label="تبديل الوضع الليلي"><i class="ri-moon-line" id="themeIcon"></i></button>
+  </div>
+</header>
+
+<div class="page-content">
+  <div class="welcome-banner" style="--page-accent:#1d4ed8">
+    <div class="welcome-banner-icon-wrap"><i class="ri-line-chart-line welcome-banner-icon"></i></div>
+    <div class="welcome-banner-body">
+      <h2>مقاييس تجربة الحضور بالبطاقة</h2>
+      <p>أرقام فعلية من السجلات: سرعة القرار، المزامنة دون اتصال، المرفوض، وعدم تطابق الصور.</p>
+    </div>
+  </div>
+
+  <div class="nm-tools">
+    <label>الفترة
+      <select id="days" onchange="load()">
+        <option value="7">آخر 7 أيام</option>
+        <option value="30" selected>آخر 30 يوماً</option>
+        <option value="90">آخر 90 يوماً</option>
+      </select>
+    </label>
+    <label title="متوسط زمن النداء بالاسم لكل طالب — يُستخدم لتقدير الوقت الموفَّر فقط">النداء اليدوي
+      <input type="number" id="manualSec" min="1" max="60" value="6" onchange="load()" aria-label="ثوانٍ لكل طالب بالنداء اليدوي"> ث/طالب
+    </label>
+    <button type="button" class="ui-act icon" onclick="load()" title="تحديث" aria-label="تحديث"><i class="ri-refresh-line"></i></button>
+    <button type="button" class="ui-act" onclick="exportPdf()"><i class="ri-file-pdf-2-line"></i> PDF</button>
+  </div>
+
+  <div id="out"><div class="nm-empty">جاري التحميل…</div></div>
+</div>
+
+<div id="toast-container"></div>
+<footer class="main-footer">حقوق النشر &copy; <span id="year"></span> كلية النصر التقنية</footer>
+
+<script charset="UTF-8" src="/js/shared.js?v=2026120501"></script>
+<script charset="UTF-8" src="/js/app.js?v=2026120501"></script>
+<script>
+  CBS.init({ requireRoles: ['dean', 'admin'] });
+  document.getElementById('year').textContent = new Date().getFullYear();
+  const esc = s => CBS.escapeHTML(String(s ?? ''));
+  const num = n => (n === null || n === undefined) ? '—' : Number(n).toLocaleString('ar-EG-u-nu-latn');
+  const ms = n => (n === null || n === undefined) ? '—' : (n < 1000 ? `${num(n)} مللي ث` : `${(n / 1000).toFixed(1)} ث`);
+  const pc = n => (n === null || n === undefined) ? '—' : `${num(n)}٪`;
+  const REASON = {
+    unknown_card: 'بطاقة غير مسجلة', invalid_signature: 'توقيع غير صالح', bad_uid: 'قراءة فاشلة', suspended: 'بطاقة موقوفة',
+    lost: 'بطاقة مفقودة', expired: 'منتهية الصلاحية', inactive_account: 'حساب غير نشط', not_enrolled: 'غير مسجل في المادة',
+    session_closed: 'الجلسة مغلقة', wrong_direction: 'اتجاه خاطئ', bad_client_time: 'وقت الجهاز غير منطقي',
+    event_id_conflict: 'تعارض معرّف العملية', reader_disabled: 'قارئ معطل', role_not_allowed: 'الصفة غير مسموحة',
+    outside_hours: 'خارج ساعات العمل', bad_request: 'طلب غير صالح', none: 'بدون سبب'
+  };
+  const METHOD = { nfc: 'بطاقة (مباشر)', qr: 'رمز QR', offline_sync: 'مزامنة دون اتصال', manual: 'يدوي', online: 'قارئ ثابت', kiosk: 'هاتف كبوابة', offline: 'قارئ دون اتصال' };
+  let last = null;
+
+  const kpi = (value, label, tone, sub) => `<div class="nm-kpi"${tone ? ` data-tone="${tone}"` : ''}><b>${value}</b><span>${esc(label)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  function bars(obj, labels) {
+    const rows = Object.entries(obj || {}).sort((a, b) => b[1] - a[1]);
+    if (!rows.length) return '<div class="nm-bars"><div class="nm-empty">لا توجد بيانات في هذه الفترة</div></div>';
+    const max = rows[0][1] || 1;
+    return '<div class="nm-bars">' + rows.map(([k, v]) =>
+      `<div class="nm-bar"><span>${esc(labels[k] || k)}</span><div class="nm-track"><div class="nm-fill" style="width:${Math.max(3, Math.round(v / max * 100))}%"></div></div><b>${num(v)}</b></div>`
+    ).join('') + '</div>';
+  }
+  const latTone = l => l.median === null ? '' : (l.median < 1000 ? 'ok' : 'warning');
+
+  function render(d) {
+    const L = d.lecture, G = d.gate;
+    const sync = L.offlineSync;
+    const saved = L.timeSaved;
+    document.getElementById('out').innerHTML = `
+      <div class="nm-sec"><i class="ri-rfid-line"></i> المحاضرات</div>
+      <div class="nm-grid">
+        ${kpi(num(L.taps), 'محاولة تسجيل')}
+        ${kpi(ms(L.latency.median), 'وسيط زمن القرار', latTone(L.latency), L.latency.samples ? `أبطأ 5٪: ${ms(L.latency.p95)}` : 'لا عينات بعد')}
+        ${kpi(pc(L.latency.underOneSecond), 'قرارات أقل من ثانية', L.latency.underOneSecond >= 95 ? 'ok' : (L.latency.underOneSecond === null ? '' : 'warning'), `${num(L.latency.samples)} عينة`)}
+        ${kpi(num(L.flags.photoMismatch), 'صورة لا تطابق', L.flags.photoMismatch ? 'danger' : '', 'إعارة بطاقة كُشفت')}
+        ${kpi(pc(sync.rate), 'نجاح المزامنة دون اتصال', sync.rate === null ? '' : (sync.rate >= 95 ? 'ok' : 'warning'), `${num(sync.ok)} من ${num(sync.total)}`)}
+        ${kpi(num(L.sessions.opened), 'جلسة فُتحت', '', `${num(L.sessions.approved)} معتمدة`)}
+        ${kpi(num(L.sessions.pendingApproval), 'بانتظار الاعتماد', L.sessions.pendingApproval ? 'warning' : 'ok', 'لا تدخل السجل قبل الاعتماد')}
+        ${kpi(L.sessions.medianSecondsPerStudent === null ? '—' : `${num(L.sessions.medianSecondsPerStudent)} ث`, 'لكل طالب (وسيط)', '', `${num(L.sessions.pacedSessions)} جلسة بـ5 طلاب فأكثر`)}
+      </div>
+      <div class="nm-grid" style="margin-top:8px">
+        ${kpi(saved.minutes === null ? '—' : `${num(saved.minutes)} د`, 'وقت محاضرات موفَّر (تقدير)', saved.minutes ? 'ok' : '', `بافتراض ${num(saved.assumptionManualSecondsPerStudent)} ث للنداء اليدوي × ${num(saved.students)} تسجيل`)}
+        ${kpi(num(L.flags.burst), 'مسح متسارع', L.flags.burst ? 'warning' : '', 'بطاقات كثيرة خلال ثوانٍ')}
+        ${kpi(num(L.flags.clockSkew), 'وقت جهاز مختلف', '', 'فرق أكثر من 5 دقائق')}
+        ${kpi(num(L.byResult.rejected || 0), 'مرفوض', L.byResult.rejected ? 'warning' : '')}
+      </div>
+      <div class="nm-sec"><i class="ri-forbid-line"></i> أسباب الرفض</div>
+      ${bars(L.rejectReasons, REASON)}
+      <div class="nm-sec"><i class="ri-git-branch-line"></i> طريقة التسجيل</div>
+      ${bars(L.byMethod, METHOD)}
+
+      <div class="nm-sec"><i class="ri-door-open-line"></i> البوابة</div>
+      <div class="nm-grid">
+        ${kpi(num(G.events), 'مرور ومحاولة')}
+        ${kpi(ms(G.latency.median), 'وسيط زمن القرار', latTone(G.latency), G.latency.samples ? `أبطأ 5٪: ${ms(G.latency.p95)}` : 'لا عينات بعد')}
+        ${kpi(num(G.offlineEvents), 'حدث سُجّل دون اتصال', '', 'رُفع لاحقاً من القارئ')}
+        ${kpi(num(G.photoMismatch), 'صورة لا تطابق', G.photoMismatch ? 'danger' : '')}
+      </div>
+      <div class="nm-sec"><i class="ri-forbid-line"></i> أسباب رفض البوابة</div>
+      ${bars(G.denyReasons, REASON)}
+
+      <ul class="nm-note">
+        <li>زمن القرار يُقاس على الخادم من وصول الطلب حتى الرد، ولا يشمل زمن الشبكة وقراءة البطاقة في الهاتف.</li>
+        <li>"لكل طالب" = المدة من أول تسجيل مقبول إلى آخره في الجلسة ÷ عدد الطلاب، في الجلسات التي فيها 5 طلاب فأكثر.</li>
+        <li>الوقت الموفَّر تقدير، وليس قياساً: يعتمد على زمن النداء اليدوي المكتوب أعلاه. غيّره ليطابق ما قيس في قاعاتكم.</li>
+        <li>الفترة: ${esc(new Date(d.range.since).toLocaleDateString('ar-EG-u-nu-latn'))} إلى ${esc(new Date(d.range.until).toLocaleDateString('ar-EG-u-nu-latn'))}.</li>
+      </ul>`;
+  }
+
+  async function load() {
+    const days = document.getElementById('days').value;
+    const manual = Math.min(60, Math.max(1, parseInt(document.getElementById('manualSec').value, 10) || 6));
+    try {
+      const res = await CBS.apiGet(`/api/nfc/metrics?days=${days}&manual_sec=${manual}`);
+      const j = await CBS.readJson(res);
+      if (!res.ok) throw new Error(j.message || 'تعذر التحميل');
+      last = j.data; render(last);
+    } catch (e) {
+      document.getElementById('out').innerHTML = `<div class="nm-empty">${esc(e.message || 'تعذر التحميل')}</div>`;
+    }
+  }
+
+  function exportPdf() {
+    if (!last) return;
+    const html = `<div dir="rtl" style="font-family:Tajawal,Arial,sans-serif;padding:16px;color:#111">
+      <h2 style="margin:0 0 4px">مقاييس تجربة الحضور بالبطاقة</h2>
+      <div style="color:#555;font-size:12px;margin-bottom:12px">كلية النصر التقنية · ${esc(new Date().toLocaleDateString('ar-EG-u-nu-latn'))}</div>
+      ${document.getElementById('out').innerHTML}</div>`;
+    CBS.exportPdfWithFeedback(html, { filename: 'nfc-trial-metrics.pdf' });
+  }
+
+  load();
+</script>
+</body>
+</html>

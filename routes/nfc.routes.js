@@ -166,7 +166,8 @@ function validEventId(v) {
  * input: { uid?, token?, client_event_id?, client_tapped_at?, direction? }
  * knownStudent: للـQR — الطالب معروف من حسابه فلا بطاقة.
  */
-async function processTap({ session, subject, actor, input = {}, method, knownStudent = null, now = Date.now() }) {
+async function processTap({ session, subject, actor, input = {}, method, knownStudent = null, now = Date.now(), startedAt = null }) {
+  const t0 = startedAt || now;
   const eventId = validEventId(input.client_event_id);
   if (eventId === false) return { result: "rejected", reason: "bad_request" };
 
@@ -196,7 +197,7 @@ async function processTap({ session, subject, actor, input = {}, method, knownSt
     clientEventId: eventId || null
   };
   const reject = async (reason, extra = {}, studentView = null) => {
-    try { await NfcTap.create({ ...base, ...extra, result: "rejected", reason, flags }); }
+    try { await NfcTap.create({ ...base, latencyMs: Date.now() - t0, ...extra, result: "rejected", reason, flags }); }
     catch (e) { if (e?.code !== 11000) throw e; }
     return { result: "rejected", reason, flags, student: studentView };
   };
@@ -251,7 +252,7 @@ async function processTap({ session, subject, actor, input = {}, method, knownSt
   // 4) مرة واحدة لكل طالب واتجاه في الجلسة
   const recordDuplicate = async () => {
     try {
-      await NfcTap.create({ ...base, card: card?._id || null, user: student._id, result: "duplicate", reason: "duplicate", flags });
+      await NfcTap.create({ ...base, latencyMs: Date.now() - t0, card: card?._id || null, user: student._id, result: "duplicate", reason: "duplicate", flags });
     } catch (e) { if (e?.code !== 11000) throw e; }
     return { result: "duplicate", reason: "duplicate", flags, student: studentView };
   };
@@ -269,7 +270,7 @@ async function processTap({ session, subject, actor, input = {}, method, knownSt
   if (method === "qr") flags.push("qr");
 
   try {
-    await NfcTap.create({ ...base, card: card?._id || null, user: student._id, result: "accepted", reason: null, flags });
+    await NfcTap.create({ ...base, latencyMs: Date.now() - t0, card: card?._id || null, user: student._id, result: "accepted", reason: null, flags });
   } catch (e) {
     if (e?.code === 11000) return recordDuplicate(); // سباق بين طلبين — الفهرس الفريد حسم
     throw e;
@@ -535,6 +536,40 @@ router.post("/sessions/:id/manual", auth, async (req, res) => {
   } catch (err) { return serverError(res, err, "NFC manual mark"); }
 });
 
+// "الصورة لا تطابق": الدكتور رأى غير صاحب البطاقة — يُعلَّم التسجيل ويُسجَّل الطالب غائباً
+// (يبقى للدكتور أن يعدّل يدوياً لو أخطأ). التسجيل الأصلي لا يُحذف: دليل للمراجعة.
+router.post("/sessions/:id/photo-mismatch", auth, async (req, res) => {
+  try {
+    const ctx = await loadSessionFor(req, res);
+    if (!ctx) return;
+    const { session, subject } = ctx;
+    if (session.status === "approved") return fail(res, "الجلسة معتمدة — عدّل من صفحة الحضور العادية", 400);
+    const { user_id, note } = req.body || {};
+    if (!isId(user_id)) return fail(res, "اختر الطالب", 400);
+    const tap = await NfcTap.findOne({ session: session._id, user: user_id, result: "accepted" }).select("_id flags").lean();
+    if (!tap) return notFound(res, "لا يوجد تسجيل مقبول لهذا الطالب في الجلسة");
+    const cleanNote = String(note || "").slice(0, 200);
+    await NfcTap.updateMany({ session: session._id, user: user_id, result: "accepted" }, { $addToSet: { flags: "photo_mismatch" } });
+    const others = (session.manual || []).filter(m => sid(m.user) !== String(user_id));
+    others.push({ user: user_id, status: "absent", by: req.user.id, note: cleanNote || "الصورة لا تطابق حامل البطاقة", at: new Date() });
+    session.manual = others;
+    await session.save();
+    await audit(req.user.id, "session.photo_mismatch", "session", session._id, { user: String(user_id), tap: String(tap._id), note: cleanNote });
+    return success(res, await sessionPayload(session, subject), "سُجّل عدم التطابق والطالب غائب");
+  } catch (err) { return serverError(res, err, "NFC photo mismatch"); }
+});
+
+// مقاييس التجربة: سرعة القرار، المزامنة دون اتصال، الرفض، عدم تطابق الصور، وإيقاع الجلسات
+router.get("/metrics", auth, role("dean", "admin"), async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    const m = require("../utils/nfcMetrics");
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 365);
+    const manualSec = Math.min(Math.max(Number(req.query.manual_sec) || 6, 1), 60);
+    return success(res, await m.compute({ days, manualSec }));
+  } catch (err) { return serverError(res, err, "NFC metrics"); }
+});
+
 // الاعتماد: يغلق الجلسة ويدمج النتيجة في سجل الحضور الرسمي
 router.post("/sessions/:id/approve", auth, async (req, res) => {
   let newlyAbsent = [];
@@ -641,11 +676,12 @@ router.get("/sessions/:id/qr", auth, async (req, res) => {
 
 router.post("/tap", auth, tapLimiter, async (req, res) => {
   try {
+    const startedAt = Date.now();
     const ctx = await loadSessionFor(req, res);
     if (!ctx) return;
     const body = req.body || {};
     if (!body.uid && !body.token) return fail(res, "معرّف البطاقة مطلوب", 400);
-    const r = await processTap({ session: ctx.session, subject: ctx.subject, actor: req.user.id, input: body, method: "nfc" });
+    const r = await processTap({ session: ctx.session, subject: ctx.subject, actor: req.user.id, input: body, method: "nfc", startedAt });
     if (r.reason === "bad_request") return fail(res, "معرّف العملية غير صالح", 400);
     const counts = await NfcTap.countDocuments({ session: ctx.session._id, result: "accepted", direction: "in" });
     return success(res, tapView(r, { presentCount: counts }));

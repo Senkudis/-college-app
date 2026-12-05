@@ -364,7 +364,7 @@ router.post("/readers/:id/kiosk-check", auth, role("dean", "admin", "gate"), kio
     const view = deviceView(r, started);
     const userId = r.user?._id || null;
     // تسجيل الحدث وجلب بيانات العرض معاً: البوّاب لا ينتظر عمليات متتالية
-    const [, batchName, last] = await Promise.all([
+    const [ev, batchName, last] = await Promise.all([
       recordEvent(reader, r, { method: "kiosk", latencyMs: view.ms }),
       batchNameOf(r.user?.batch),
       gate.lastPass(userId, started)
@@ -372,6 +372,7 @@ router.post("/readers/:id/kiosk-check", auth, role("dean", "admin", "gate"), kio
     touchReader(reader, req);
     return success(res, {
       ...view,
+      eventId: ev?._id ? String(ev._id) : null,
       direction: r.direction,
       person: r.user ? {
         name: r.user.name,
@@ -386,6 +387,27 @@ router.post("/readers/:id/kiosk-check", auth, role("dean", "admin", "gate"), kio
       uid: dean && r.reason === "unknown_card" ? r.uid : null
     });
   } catch (err) { return serverError(res, err, "NFC kiosk check"); }
+});
+
+// البوّاب أو العميد: "الصورة لا تطابق" على حدث بوابة — يُعلَّم ويظهر في التنبيهات والمقاييس
+router.post("/gate/events/:id/photo-mismatch", auth, role("dean", "admin", "gate"), async (req, res) => {
+  try {
+    if (!isId(req.params.id)) return fail(res, "معرّف غير صالح", 400);
+    const ev = await NfcGateEvent.findById(req.params.id).select("reader user flags at").lean();
+    if (!ev) return notFound(res, "الحدث غير موجود");
+    if (!isDeanLevel(req.user)) {
+      const reader = await NfcReader.findById(ev.reader).select("operators").lean();
+      if (!reader || !isOperator(reader, req.user)) return notFound(res, "الحدث غير موجود");
+      // البوّاب يبلّغ عن مرور حديث فقط، لا يعيد كتابة سجل قديم
+      if (Date.now() - new Date(ev.at).getTime() > 15 * 60 * 1000) return fail(res, "انتهت مهلة الإبلاغ عن هذا المرور", 400);
+    }
+    await NfcGateEvent.updateOne({ _id: ev._id }, { $addToSet: { flags: { $each: ["photo_mismatch", "alert"] } } });
+    try {
+      await NfcAudit.create({ actor: req.user.id, action: "gate.photo_mismatch", entity: "gate_event", entityId: String(ev._id),
+        meta: { user: ev.user ? String(ev.user) : null, reader: String(ev.reader), note: String(req.body?.note || "").slice(0, 200) } });
+    } catch (e) { console.error("[NFC] audit failed:", e.message); }
+    return success(res, { flagged: true }, "سُجّل عدم التطابق");
+  } catch (err) { return serverError(res, err, "NFC gate photo mismatch"); }
 });
 
 async function eventViews(events) {

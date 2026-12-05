@@ -18,7 +18,8 @@ const NfcTapSchema = new mongoose.Schema(
     clientEventId: { type: String, default: null, maxlength: 80 },
     result: { type: String, enum: ["accepted", "rejected", "duplicate"], required: true },
     reason: { type: String, default: null },
-    flags: [{ type: String }]
+    flags: [{ type: String }],
+    latencyMs: { type: Number, default: null } // زمن قرار الخادم (للمقاييس)
   },
   { timestamps: false, collection: "nfc_taps" }
 );

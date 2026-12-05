@@ -65,6 +65,9 @@
     .nfc-flash-text { display:block; font-size:.88rem; opacity:.92; margin-top:2px; }
     .nfc-flash-meta { display:block; font-size:.78rem; opacity:.8; margin-top:4px; font-variant-numeric:tabular-nums; }
     .nfc-flash-meta:empty { display:none; }
+    .nfc-flash-mis { margin-top:8px; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:6px 12px; border-radius:10px; border:1px solid currentColor; background:rgba(255,255,255,.16); color:inherit; font:inherit; font-size:.82rem; font-weight:800; cursor:pointer; }
+    .nfc-flash-mis[hidden] { display:none; }
+    .nfc-flash-mis:disabled { opacity:.6; cursor:default; }
     .nfc-flash[data-tone="ok"] { color:#fff; background:var(--success); }
     .nfc-flash[data-tone="dup"] { color:var(--primary-text); background:var(--primary-light); }
     .nfc-flash[data-tone="dup"] .nfc-flash-av { background:var(--bg-card); }
@@ -205,7 +208,7 @@
         <p id="scanText">اضغط «بدء المسح» ثم قرّب بطاقة الطالب من ظهر الهاتف</p>
         <div class="nfc-flash" id="flash" role="status" aria-live="assertive">
           <div class="nfc-flash-av"><span class="nfc-flash-ini"></span><img class="nfc-flash-img" alt="" decoding="async"><i class="nfc-flash-ic"></i></div>
-          <div class="nfc-flash-body"><b></b><span class="nfc-flash-text"></span><small class="nfc-flash-meta"></small></div>
+          <div class="nfc-flash-body"><b></b><span class="nfc-flash-text"></span><small class="nfc-flash-meta"></small><button type="button" class="nfc-flash-mis" id="misBtn" hidden><i class="ri-user-unfollow-line"></i> الصورة لا تطابق</button></div>
         </div>
         <div class="ui-seg nfc-hidden" id="dirSeg" style="margin:0 0 12px">
           <button type="button" class="active" data-dir="in">تسجيل الدخول</button>
@@ -325,7 +328,7 @@
     forbidden: 'لا صلاحية', not_found: 'الجلسة غير موجودة', bad_request: 'بيانات ناقصة', server_error: 'خطأ في الخادم'
   };
   const SRC = { nfc: 'بطاقة', qr: 'QR', manual: 'يدوي', offline_sync: 'بطاقة دون اتصال' };
-  const FLAG = { qr: 'QR', burst: 'مسح متسارع', clock_skew: 'وقت الجهاز مختلف', offline: 'دون اتصال', no_gate_entry: 'لم يدخل من البوابة اليوم' };
+  const FLAG = { photo_mismatch: 'الصورة لا تطابق', qr: 'QR', burst: 'مسح متسارع', clock_skew: 'وقت الجهاز مختلف', offline: 'دون اتصال', no_gate_entry: 'لم يدخل من البوابة اليوم' };
   const fmtTime = (d) => d ? new Date(d).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : '';
 
   let state = { duration: 15, mode: 'entry', session: null, data: null, filter: 'all', dir: 'in', scanning: false, scanMode: null };
@@ -596,10 +599,14 @@
     el.querySelector('b').textContent = title;
     el.querySelector('.nfc-flash-text').textContent = text || '';
     el.querySelector('.nfc-flash-meta').textContent = opts.meta || '';
+    // "الصورة لا تطابق": فقط حين تظهر صورة طالب قُبل تسجيله — يمدّ مدة العرض ليتمكن الدكتور من الضغط
+    const mis = $('misBtn');
+    mis.hidden = !(opts.userId && opts.photo && (tone === 'ok' || tone === 'dup'));
+    mis.disabled = false; mis.dataset.user = opts.userId || ''; mis.dataset.name = opts.name || '';
     if (tone !== 'reading') { el.classList.remove('show'); void el.offsetWidth; }
     el.classList.add('show'); $('scanBox').classList.add('has-result');
     clearTimeout(flashTimer);
-    if (tone !== 'reading') flashTimer = setTimeout(() => { el.classList.remove('show'); $('scanBox').classList.remove('has-result'); }, tone === 'ok' ? 2600 : 4000);
+    if (tone !== 'reading') flashTimer = setTimeout(() => { el.classList.remove('show'); $('scanBox').classList.remove('has-result'); }, $('misBtn').hidden ? (tone === 'ok' ? 2600 : 4000) : 5000);
   }
 
   /* آخر المسح على هذا الجهاز (في الذاكرة فقط) */
@@ -647,6 +654,31 @@
     render(d);
   }
 
+  // الدكتور رأى غير صاحب البطاقة: يُعلَّم التسجيل ويُحسب الطالب غائباً (يُعدَّل يدوياً إن أخطأ)
+  async function reportMismatch() {
+    const btn = $('misBtn');
+    const user = btn.dataset.user, name = btn.dataset.name;
+    if (!user || !state.session) return;
+    clearTimeout(flashTimer);
+    if (!confirm('تسجيل أن حامل البطاقة ليس ' + (name || 'صاحبها') + '؟ سيُحسب غائباً ويُحفظ في سجل التدقيق.')) {
+      flashTimer = setTimeout(() => { $('flash').classList.remove('show'); $('scanBox').classList.remove('has-result'); }, 1500);
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const res = await CBS.apiPost('/api/nfc/sessions/' + encodeURIComponent(state.session) + '/photo-mismatch', { user_id: user });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.message || 'تعذّر الحفظ');
+      render(j.data);
+      flash('bad', name || 'عدم تطابق', 'سُجّل عدم التطابق — غائب');
+      CBSNfc.feedback('bad'); addRecent('bad', name || 'طالب', 'الصورة لا تطابق');
+    } catch (e) {
+      btn.disabled = false;
+      flash('bad', 'لم يُحفظ', e.message);
+    }
+  }
+  $('misBtn').addEventListener('click', reportMismatch);
+
   const eventId = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
   async function onTag(tag) {
@@ -669,10 +701,10 @@
       const meta = [st?.studentId, fmtTime(Date.now())].filter(Boolean).join(' · ');
       if (r.result === 'accepted') {
         const what = state.dir === 'out' ? 'سُجّل الخروج' : 'تم تسجيل الحضور';
-        flash('ok', st?.name || 'تم التسجيل', what, { name: st?.name, meta, photo: st?.photo });
+        flash('ok', st?.name || 'تم التسجيل', what, { name: st?.name, meta, photo: st?.photo, userId: st?._id });
         CBSNfc.feedback('ok'); addRecent('ok', st?.name || 'طالب', state.dir === 'out' ? 'خروج' : 'حاضر');
       } else if (r.result === 'duplicate') {
-        flash('dup', st?.name || 'مسجل مسبقاً', 'مسجل مسبقاً في هذه الجلسة', { name: st?.name, meta, photo: st?.photo });
+        flash('dup', st?.name || 'مسجل مسبقاً', 'مسجل مسبقاً في هذه الجلسة', { name: st?.name, meta, photo: st?.photo, userId: st?._id });
         CBSNfc.feedback('dup'); addRecent('dup', st?.name || 'طالب', 'مكرر');
       } else {
         const why = REASON[r.reason] || r.message || 'مرفوض';

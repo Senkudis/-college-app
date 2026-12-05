@@ -167,6 +167,7 @@ const CBS = {
       '/privacy.html',
       '/nfc-gate.html',
       '/nfc-cards.html',
+      '/nfc-metrics.html',
       '/login.html', 
       '/forgot-password.html',
       '/force-change-password.html',

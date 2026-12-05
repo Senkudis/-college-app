@@ -253,6 +253,24 @@ test.describe("Kiosk, log and summary", () => {
     assert.strictEqual(r.status, 403);
   });
 
+  test("photo mismatch at the gate flags the event; a stranger cannot flag it", async () => {
+    let r = await post(`/api/nfc/readers/${U.readerId}/kiosk-check`, U.dean, { uid: UID.s1, direction: "in" });
+    const eventId = r.data.data.eventId;
+    assert.ok(eventId, "kiosk returns the event id");
+    const other = await seedUser("Gate Other", "other.gate@college.edu", "password123", "gate");
+    r = await post(`/api/nfc/gate/events/${eventId}/photo-mismatch`, other.token);
+    assert.strictEqual(r.status, 404, "a gate account not assigned to this reader");
+    r = await post(`/api/nfc/gate/events/${eventId}/photo-mismatch`, U.doc);
+    assert.strictEqual(r.status, 403);
+    r = await post(`/api/nfc/gate/events/${eventId}/photo-mismatch`, U.dean, { note: "x" });
+    assert.strictEqual(r.status, 200, r.text);
+    const ev = await mongoose.model("NfcGateEvent").findById(eventId).lean();
+    assert.ok(ev.flags.includes("photo_mismatch") && ev.flags.includes("alert"));
+    const m = await api("/api/nfc/metrics", { token: U.dean });
+    assert.ok(m.data.data.gate.photoMismatch >= 1);
+    assert.ok(m.data.data.gate.latency.samples >= 1);
+  });
+
   test("gate account runs only the readers assigned to it, and sees nothing else", async () => {
     const g = await seedUser("Gate Keeper", "keeper.gate@college.edu", "password123", "gate");
     const gid = String(g.user._id);
