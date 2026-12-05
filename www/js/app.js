@@ -1539,7 +1539,7 @@ const CBS = {
                   '/admin_dashboard.html', '/manage-users.html', '/manage-batches.html',
                   '/manage-subjects.html', '/pending-registrations.html', '/moderation.html',
                   '/admin-content.html', '/financials.html', '/profile.html', '/notifications.html',
-                  '/student-portfolio.html', '/code-lab.html', '/privacy.html'];
+                  '/student-portfolio.html', '/code-lab.html', '/privacy.html', '/nfc-metrics.html'];
     if (skip.some(p => window.location.pathname === p)) return;
 
     const pageContent = document.querySelector('.page-content');
