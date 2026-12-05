@@ -706,7 +706,7 @@
       show('kManual', false);
       $('kNote').textContent = 'وضع البوابة يعمل ما دامت الشاشة مفتوحة. لا تغلق التطبيق.';
       try {
-        await CBSNfc.start((tag) => { if (tag.uid || tag.token) kioskCheck({ uid: tag.uid, token: tag.token }); },
+        await CBSNfc.start((tag) => { if (tag.uid || tag.token || tag.sun) kioskCheck({ uid: tag.uid, token: tag.token, sun: tag.sun }); },
           (err) => $('kNote').textContent = err.message);
       } catch (e) { $('kNote').textContent = e.message; show('kManual', true); }
     } else {
@@ -716,14 +716,14 @@
     try { await document.documentElement.requestFullscreen?.(); } catch { /* اختياري */ }
   }
 
-  async function kioskCheck({ uid, token }) {
+  async function kioskCheck({ uid, token, sun }) {
     if (kBusy || !kReader) return;
     kBusy = true; clearTimeout(kResetTimer);
     // تظهر فوراً حتى لا يسحب الطالب بطاقته ظناً أنها لم تُقرأ
     kState('busy', 'جاري التحقق…', 'لا تُبعد البطاقة', 'ri-rfid-line');
     let hold = 2600;
     try {
-      const d = (await api(`/api/nfc/readers/${kReader._id}/kiosk-check`, 'POST', { uid, token, direction: kDir })).data;
+      const d = (await api(`/api/nfc/readers/${kReader._id}/kiosk-check`, 'POST', sun ? { sun, direction: kDir } : { uid, token, direction: kDir })).data;
       const allow = d.decision === 'allow';
       CBSNfc.feedback(allow ? 'ok' : 'bad');
       if (allow) kState('allow', `مسموح · ${DIR[d.direction] || ''}`, d.person ? '' : 'أهلاً', d.direction === 'out' ? 'ri-logout-box-r-line' : 'ri-check-line');

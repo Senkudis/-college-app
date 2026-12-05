@@ -33,6 +33,8 @@ const NfcCard = require("../models/NfcCard");
 const NfcSession = require("../models/NfcSession");
 const NfcTap = require("../models/NfcTap");
 const NfcAudit = require("../models/NfcAudit");
+const nfcSun = require("../utils/nfcSun");
+const ntag = require("../utils/ntag424");
 
 const isId = (v) => mongoose.Types.ObjectId.isValid(String(v || "")) && /^[a-f0-9]{24}$/i.test(String(v));
 const sid = (v) => (v && v._id ? String(v._id) : v ? String(v) : "");
@@ -57,7 +59,10 @@ const REASON_AR = {
   wrong_direction: "هذه الجلسة لا تسجل الخروج",
   bad_client_time: "وقت الجهاز غير منطقي",
   event_id_conflict: "معرّف العملية مستخدم في جلسة أخرى",
-  duplicate: "مُسجَّل مسبقاً في هذه الجلسة"
+  duplicate: "مُسجَّل مسبقاً في هذه الجلسة",
+  invalid_sun: "بطاقة غير أصلية (فشل التحقق)",
+  sun_replay: "رابط البطاقة مستعمل من قبل — نسخة لا البطاقة",
+  sun_disabled: "التحقق من بطاقات 424 غير مُعدّ على الخادم"
 };
 
 /* ───────────── مفتاح التشغيل: 404 حين يكون مطفأً ───────────── */
@@ -222,7 +227,12 @@ async function processTap({ session, subject, actor, input = {}, method, knownSt
     student = knownStudent;
   } else {
     let uid = null;
-    if (input.token) {
+    if (input.sun) {
+      const s = await nfcSun.check(input.sun, { mode: method === "offline_sync" ? "offline" : "strict" });
+      flags.push(...s.flags);
+      if (!s.ok) return reject(s.reason, s.card ? { card: s.card._id, user: s.card.user } : (s.uid ? { uidSuffix: nfc.uidSuffix(s.uid) } : {}));
+      uid = s.uid;
+    } else if (input.token) {
       const v = nfc.verifyCardToken(input.token);
       if (!v) return reject("invalid_signature");
       uid = v.uid;
@@ -369,6 +379,62 @@ async function sessionPayload(session, subject) {
     }))
   };
 }
+
+/* ════════════════════════ NTAG 424: التحقق العام والتهيئة ════════════════════════ */
+// صفحة التحقق العامة (card.html): من يلمس البطاقة بهاتفه يرى "أصلية" والاسم الأول والدفعة
+// والصلاحية فقط — لا صورة ولا رقم جامعي. الرابط المنسوخ يظهر "نسخة".
+const sunViewLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `sunv:${req.ip}`,
+  handler: (req, res) => res.status(429).json({ success: false, message: "محاولات كثيرة، انتظر دقيقة" }),
+  validate: { ip: false, default: false }
+});
+router.get("/sun/verify", sunViewLimiter, async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    const s = await nfcSun.check({ picc_data: req.query.picc_data, cmac: req.query.cmac }, { mode: "view" });
+    if (!s.ok) {
+      const status = s.reason === "sun_replay" ? "copied" : s.reason === "sun_disabled" ? "unavailable" : "invalid";
+      return success(res, { status });
+    }
+    if (!s.card) return success(res, { status: "unregistered" });
+    const user = await User.findById(s.card.user).select("name batch isActive").lean();
+    let batch = null;
+    if (user?.batch && isId(user.batch)) {
+      try { batch = (await mongoose.model("Batch").findById(user.batch).select("name").lean())?.name || null; } catch { /* اختياري */ }
+    }
+    const expired = s.card.status === "expired" || (s.card.expiresAt && new Date(s.card.expiresAt).getTime() < Date.now());
+    const cardStatus = expired ? "expired" : s.card.status;
+    return success(res, {
+      status: cardStatus === "active" && user?.isActive !== false ? "authentic" : "inactive",
+      cardStatus,
+      firstName: String(user?.name || "").trim().split(/\s+/)[0] || null,
+      batch,
+      validUntil: s.card.expiresAt || null,
+      repeat: Boolean(s.repeat)
+    });
+  } catch (err) { return serverError(res, err, "NFC SUN verify"); }
+});
+
+// أداة التهيئة (قارئ USB) تطلب مفاتيح بطاقة واحدة بمعرّفها: المفتاح الرئيسي لا يغادر الخادم أبداً
+const provisionLimiter = userLimiter(60 * 60 * 1000, 300, "عدد كبير من عمليات التهيئة خلال ساعة");
+router.post("/ntag/provision", auth, role("dean", "admin"), provisionLimiter, async (req, res) => {
+  try {
+    const uid = nfc.normalizeUid(req.body?.uid);
+    if (!uid || uid.length !== 14) return fail(res, "معرّف NTAG 424 من 7 بايت مطلوب", 400);
+    const sets = ntag.keySets();
+    const want = req.body?.mode;
+    const set = want ? sets.find(s => s.mode === want) : sets[0];
+    if (!set) return fail(res, "لا توجد مفاتيح NTAG مُعدّة على الخادم لهذا الوضع", 400);
+    const base = (process.env.NTAG_CARD_URL || `${req.protocol}://${req.get("host")}/card.html`).replace(/^https?:\/\//i, "");
+    await audit(req.user.id, "ntag.provision", "card", null, { uidSuffix: nfc.uidSuffix(uid), mode: set.mode });
+    res.set("Cache-Control", "no-store");
+    return success(res, {
+      uid, mode: set.mode, url: base,
+      keys: { k0: set.adminKey(uid).toString("hex"), k1: set.fileKey(uid).toString("hex"), k2: set.meta.toString("hex") }
+    });
+  } catch (err) { return serverError(res, err, "NTAG provision"); }
+});
 
 /* ════════════════════════ الحالة ════════════════════════ */
 router.get("/status", auth, async (req, res) => {
@@ -680,7 +746,7 @@ router.post("/tap", auth, tapLimiter, async (req, res) => {
     const ctx = await loadSessionFor(req, res);
     if (!ctx) return;
     const body = req.body || {};
-    if (!body.uid && !body.token) return fail(res, "معرّف البطاقة مطلوب", 400);
+    if (!body.uid && !body.token && !body.sun) return fail(res, "معرّف البطاقة مطلوب", 400);
     const r = await processTap({ session: ctx.session, subject: ctx.subject, actor: req.user.id, input: body, method: "nfc", startedAt });
     if (r.reason === "bad_request") return fail(res, "معرّف العملية غير صالح", 400);
     const counts = await NfcTap.countDocuments({ session: ctx.session._id, result: "accepted", direction: "in" });
@@ -701,7 +767,7 @@ router.post("/tap/batch", auth, batchLimiter, async (req, res) => {
       try {
         const id = item?.session_id;
         if (!isId(id)) { results.push({ ...out, result: "rejected", reason: "bad_request", message: "معرّف الجلسة غير صالح" }); continue; }
-        if (!item.uid && !item.token) { results.push({ ...out, result: "rejected", reason: "bad_request", message: "معرّف البطاقة مطلوب" }); continue; }
+        if (!item.uid && !item.token && !item.sun) { results.push({ ...out, result: "rejected", reason: "bad_request", message: "معرّف البطاقة مطلوب" }); continue; }
         if (!validEventId(item.client_event_id)) { results.push({ ...out, result: "rejected", reason: "bad_request", message: "معرّف العملية مطلوب للمزامنة" }); continue; }
         let ctx = cache.get(id);
         if (!ctx) {

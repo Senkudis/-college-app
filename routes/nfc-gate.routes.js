@@ -32,6 +32,19 @@ const NfcReader = require("../models/NfcReader");
 const Batch = require("../models/Batch");
 const NfcGateEvent = require("../models/NfcGateEvent");
 const NfcAudit = require("../models/NfcAudit");
+const nfcSun = require("../utils/nfcSun");
+
+/**
+ * القرار مع دعم NTAG 424 SUN: الرابط الموقّع يُتحقق منه أولاً (وعدّاده يتقدم)،
+ * ثم يكمل القرار العادي بمعرّف البطاقة الأصلي المستخرج منه.
+ */
+async function decideWithSun(reader, { uid, token, direction, sun }) {
+  if (!sun) return gate.decide({ reader, uid, token, direction });
+  const s = await nfcSun.check(sun, { mode: "strict" });
+  if (s.ok) return gate.decide({ reader, uid: s.uid, direction });
+  const dir = reader.direction === "in" || reader.direction === "out" ? reader.direction : (direction === "out" ? "out" : "in");
+  return { decision: "deny", reason: s.reason, direction: dir, uid: s.uid || null, card: s.card || null, user: null, alert: s.reason !== "sun_disabled" };
+}
 const NfcSession = require("../models/NfcSession");
 const NfcTap = require("../models/NfcTap");
 const Subject = require("../models/Subject");
@@ -116,8 +129,7 @@ function deviceView(r, started) {
 router.post("/gate/check", readerLimiter, readerAuth, async (req, res) => {
   const started = Date.now();
   try {
-    const { uid, token, direction } = req.body || {};
-    const r = await gate.decide({ reader: req.reader, uid, token, direction });
+    const r = await decideWithSun(req.reader, req.body || {});
     const view = deviceView(r, started);
     // نرد أولاً ثم نسجّل: الباب لا ينتظر الكتابة في قاعدة البيانات
     res.json({ success: true, ...view });
@@ -359,8 +371,7 @@ router.post("/readers/:id/kiosk-check", auth, role("dean", "admin", "gate"), kio
     const dean = isDeanLevel(req.user);
     // البوّاب غير المُسنَد لا يعرف حتى أن القارئ موجود
     if (!dean && !isOperator(reader, req.user)) return notFound(res, "القارئ غير موجود");
-    const { uid, token, direction } = req.body || {};
-    const r = await gate.decide({ reader, uid, token, direction });
+    const r = await decideWithSun(reader, req.body || {});
     const view = deviceView(r, started);
     const userId = r.user?._id || null;
     // تسجيل الحدث وجلب بيانات العرض معاً: البوّاب لا ينتظر عمليات متتالية

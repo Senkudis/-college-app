@@ -31,10 +31,13 @@ const GATE_REASON_AR = {
   expired: "البطاقة منتهية",
   inactive_account: "الحساب غير نشط",
   role_not_allowed: "غير مصرّح له بهذا المدخل",
-  outside_hours: "خارج ساعات الدخول"
+  outside_hours: "خارج ساعات الدخول",
+  invalid_sun: "بطاقة غير أصلية",
+  sun_replay: "نسخة من البطاقة — ليست الأصلية",
+  sun_disabled: "التحقق من البطاقة غير مُعدّ"
 };
 // رفض يستحق تنبيه العميد فوراً
-const ALERT_REASONS = new Set(["lost", "suspended", "invalid_signature"]);
+const ALERT_REASONS = new Set(["lost", "suspended", "invalid_signature", "invalid_sun", "sun_replay"]);
 
 /* ───────────── مفاتيح القارئات ───────────── */
 const sha256 = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");

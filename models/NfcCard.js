@@ -17,7 +17,10 @@ const NfcCardSchema = new mongoose.Schema(
     keyId: { type: String, default: null },
     issuedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     statusReason: { type: String, default: null, maxlength: 200 },
-    replacedBy: { type: mongoose.Schema.Types.ObjectId, ref: "NfcCard", default: null }
+    replacedBy: { type: mongoose.Schema.Types.ObjectId, ref: "NfcCard", default: null },
+    // NTAG 424 SUN: آخر عدّاد قراءة رأيناه — الرابط المنسوخ لا يتقدم عدّاده فيُكشف
+    sdmCounter: { type: Number, default: -1 },
+    sdmSeenAt: { type: Date, default: null }
   },
   { timestamps: true, collection: "nfc_cards" }
 );

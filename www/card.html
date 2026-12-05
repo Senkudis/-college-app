@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>التحقق من البطاقة الجامعية | كلية النصر التقنية</title>
+  <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
+  <style>
+    :root { --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --bg:#f1f5f9; --card:#fff; --ok:#047857; --ok-bg:#ecfdf5; --bad:#b91c1c; --bad-bg:#fef2f2; --warn:#a16207; --warn-bg:#fefce8; --brand:#0b3b8c; }
+    @media (prefers-color-scheme: dark) { :root { --ink:#e2e8f0; --muted:#94a3b8; --line:#1e293b; --bg:#0b1220; --card:#111a2e; --ok:#34d399; --ok-bg:#062a20; --bad:#f87171; --bad-bg:#2a0d0d; --warn:#facc15; --warn-bg:#2a2306; --brand:#93b4ff; } }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px 16px calc(24px + env(safe-area-inset-bottom)); background:var(--bg); color:var(--ink); font-family:Tajawal, "Segoe UI", Tahoma, Arial, sans-serif; }
+    .vc { width:min(100%, 400px); background:var(--card); border:1px solid var(--line); border-radius:24px; overflow:hidden; box-shadow:0 20px 50px -24px rgba(15,23,42,.35); }
+    .vc-top { display:flex; align-items:center; gap:12px; padding:18px 20px; border-bottom:1px solid var(--line); }
+    .vc-top img { width:44px; height:44px; object-fit:contain; }
+    .vc-top b { display:block; font-size:1rem; color:var(--brand); }
+    .vc-top small { color:var(--muted); font-size:.78rem; }
+    .vc-state { padding:28px 20px 22px; text-align:center; }
+    .vc-ic { width:76px; height:76px; margin:0 auto 14px; border-radius:50%; display:grid; place-items:center; font-size:2.4rem; }
+    .vc-state h1 { margin:0; font-size:1.35rem; font-weight:900; }
+    .vc-state p { margin:8px 0 0; color:var(--muted); font-size:.9rem; line-height:1.7; }
+    [data-s="authentic"] .vc-ic { background:var(--ok-bg); color:var(--ok); }
+    [data-s="authentic"] h1 { color:var(--ok); }
+    [data-s="copied"] .vc-ic, [data-s="invalid"] .vc-ic { background:var(--bad-bg); color:var(--bad); }
+    [data-s="copied"] h1, [data-s="invalid"] h1 { color:var(--bad); }
+    [data-s="inactive"] .vc-ic, [data-s="unregistered"] .vc-ic, [data-s="unavailable"] .vc-ic { background:var(--warn-bg); color:var(--warn); }
+    [data-s="loading"] .vc-ic { background:var(--bg); color:var(--muted); }
+    [data-s="loading"] .vc-ic i { animation:spin .9s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { [data-s="loading"] .vc-ic i { animation:none; } }
+    .vc-facts { margin:0; padding:0 20px 20px; display:grid; gap:8px; }
+    .vc-facts div { display:flex; justify-content:space-between; gap:12px; padding:12px 14px; border-radius:14px; background:var(--bg); font-size:.9rem; }
+    .vc-facts dt { color:var(--muted); }
+    .vc-facts dd { margin:0; font-weight:800; text-align:end; }
+    .vc-foot { padding:14px 20px 18px; border-top:1px solid var(--line); color:var(--muted); font-size:.74rem; line-height:1.8; text-align:center; }
+    .vc-foot a { color:var(--brand); }
+  </style>
+</head>
+<body>
+  <main class="vc" id="vc" data-s="loading" aria-live="polite">
+    <div class="vc-top">
+      <img src="/assets/logo.png" alt="">
+      <div><b>كلية النصر التقنية</b><small>التحقق من البطاقة الجامعية</small></div>
+    </div>
+    <div class="vc-state">
+      <div class="vc-ic" aria-hidden="true"><i class="ri-loader-4-line" id="ic"></i></div>
+      <h1 id="title">جاري التحقق…</h1>
+      <p id="desc">لحظة واحدة.</p>
+    </div>
+    <dl class="vc-facts" id="facts" hidden></dl>
+    <div class="vc-foot">
+      كل لمسة للبطاقة تولّد رمزاً جديداً موقّعاً، فلا يمكن نسخ البطاقة أو إعادة استخدام رابطها.
+      لا تُعرض هنا صورة ولا رقم جامعي. <a href="/privacy.html">الخصوصية</a>
+    </div>
+  </main>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const STATES = {
+    authentic: ['ri-shield-check-line', 'بطاقة أصلية', 'صادرة من كلية النصر التقنية وسارية.'],
+    inactive: ['ri-error-warning-line', 'بطاقة أصلية لكنها غير سارية', 'البطاقة موقوفة أو منتهية أو مُبلَّغ عن فقدها.'],
+    unregistered: ['ri-question-line', 'بطاقة أصلية غير مربوطة', 'لم تُسلَّم لطالب بعد.'],
+    copied: ['ri-file-copy-line', 'هذا رابط منسوخ', 'الرابط استُعمل من قبل. البطاقة الأصلية تولّد رابطاً جديداً عند كل لمسة — المسها مرة أخرى.'],
+    invalid: ['ri-close-circle-line', 'بطاقة غير أصلية', 'فشل التحقق من التوقيع. هذه ليست بطاقة صادرة من الكلية.'],
+    unavailable: ['ri-time-line', 'التحقق غير متاح الآن', 'حاول لاحقاً.']
+  };
+  const STATUS_AR = { active: 'سارية', suspended: 'موقوفة', lost: 'مُبلَّغ عن فقدها', expired: 'منتهية' };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function show(s, d) {
+    const st = STATES[s] || STATES.invalid;
+    $('vc').dataset.s = STATES[s] ? s : 'invalid';
+    $('ic').className = st[0];
+    $('title').textContent = st[1];
+    $('desc').textContent = st[2];
+    const facts = [];
+    if (d && d.firstName) facts.push(['الاسم', d.firstName]);
+    if (d && d.batch) facts.push(['الدفعة', d.batch]);
+    if (d && d.cardStatus) facts.push(['حالة البطاقة', STATUS_AR[d.cardStatus] || d.cardStatus]);
+    if (d && d.validUntil) facts.push(['صالحة حتى', new Date(d.validUntil).toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'long' })]);
+    if (facts.length) {
+      $('facts').innerHTML = facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join('');
+      $('facts').hidden = false;
+    }
+  }
+  const q = new URLSearchParams(location.search);
+  const p = q.get('picc_data'), c = q.get('cmac');
+  // لا نترك الرمز في شريط العنوان ولا في سجل التصفح
+  try { history.replaceState(null, '', location.pathname); } catch (e) { /* اختياري */ }
+  if (!p || !c) { show('invalid'); return; }
+  const base = (typeof window.API_BASE === 'string' ? window.API_BASE : '');
+  fetch(`${base}/api/nfc/sun/verify?picc_data=${encodeURIComponent(p)}&cmac=${encodeURIComponent(c)}`, { cache: 'no-store', credentials: 'omit' })
+    .then(r => r.json().then(j => ({ ok: r.ok, j })))
+    .then(({ ok, j }) => { if (!ok || !j.data) return show('unavailable'); show(j.data.status, j.data); })
+    .catch(() => show('unavailable'));
+})();
+</script>
+</body>
+</html>

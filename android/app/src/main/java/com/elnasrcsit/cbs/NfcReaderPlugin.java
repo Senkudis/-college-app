@@ -132,6 +132,8 @@ public class NfcReaderPlugin extends Plugin {
         data.put("techs", new JSArray(Arrays.asList(tag.getTechList())));
         String text = readSignedText(tag);
         if (text != null) data.put("ndefText", text);
+        String uri = readSunUri(tag);
+        if (uri != null) data.put("ndefUri", uri);
         notifyListeners("tag", data);
     }
 
@@ -145,6 +147,23 @@ public class NfcReaderPlugin extends Plugin {
             for (NdefRecord r : msg.getRecords()) {
                 String t = textOf(r);
                 if (t != null && t.startsWith("NC1.") && t.length() <= 120) return t;
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** رابط NTAG 424 SUN (فيه picc_data و cmac) — يتغير مع كل لمسة فيُقرأ من الرسالة الحالية */
+    private String readSunUri(Tag tag) {
+        Ndef ndef = Ndef.get(tag);
+        if (ndef == null) return null;
+        try {
+            NdefMessage msg = ndef.getCachedNdefMessage();
+            if (msg == null) return null;
+            for (NdefRecord r : msg.getRecords()) {
+                android.net.Uri u = r.toUri();
+                if (u == null) continue;
+                String s = u.toString();
+                if (s.length() <= 300 && s.contains("picc_data=") && s.contains("cmac=")) return s;
             }
         } catch (Exception ignored) { }
         return null;

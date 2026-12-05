@@ -325,10 +325,11 @@
     suspended: 'البطاقة موقوفة', lost: 'بطاقة مُبلَّغ عن فقدها', expired: 'البطاقة منتهية',
     inactive_account: 'حساب غير نشط', not_enrolled: 'غير مسجل في المادة', session_closed: 'الجلسة مغلقة',
     wrong_direction: 'الجلسة لا تسجل الخروج', bad_client_time: 'وقت الجهاز غير منطقي', duplicate: 'مسجل مسبقاً',
+    invalid_sun: 'بطاقة غير أصلية', sun_replay: 'نسخة من البطاقة لا الأصلية', sun_disabled: 'تحقق 424 غير مُعدّ',
     forbidden: 'لا صلاحية', not_found: 'الجلسة غير موجودة', bad_request: 'بيانات ناقصة', server_error: 'خطأ في الخادم'
   };
   const SRC = { nfc: 'بطاقة', qr: 'QR', manual: 'يدوي', offline_sync: 'بطاقة دون اتصال' };
-  const FLAG = { photo_mismatch: 'الصورة لا تطابق', qr: 'QR', burst: 'مسح متسارع', clock_skew: 'وقت الجهاز مختلف', offline: 'دون اتصال', no_gate_entry: 'لم يدخل من البوابة اليوم' };
+  const FLAG = { photo_mismatch: 'الصورة لا تطابق', sun_shared: 'مفتاح تجربة', sun_trial_zero: 'مفاتيح المصنع', sun_out_of_order: 'عدّاد متأخر (مزامنة)', qr: 'QR', burst: 'مسح متسارع', clock_skew: 'وقت الجهاز مختلف', offline: 'دون اتصال', no_gate_entry: 'لم يدخل من البوابة اليوم' };
   const fmtTime = (d) => d ? new Date(d).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : '';
 
   let state = { duration: 15, mode: 'entry', session: null, data: null, filter: 'all', dir: 'in', scanning: false, scanMode: null };
@@ -683,12 +684,12 @@
 
   async function onTag(tag) {
     if (!state.session) return;
-    if (!tag.uid && !tag.token) { flash('bad', 'تعذّرت قراءة البطاقة', 'أعد تقريبها ببطء'); CBSNfc.feedback('bad'); return; }
+    if (!tag.uid && !tag.token && !tag.sun) { flash('bad', 'تعذّرت قراءة البطاقة', 'أعد تقريبها ببطء'); CBSNfc.feedback('bad'); return; }
     // يظهر فوراً مع النقرة والاهتزاز (من nfc-reader.js) قبل رد الخادم
     flash('reading', 'جاري التحقق…', 'لا تُبعد البطاقة');
     const item = {
       session_id: state.session, client_event_id: eventId(), client_tapped_at: new Date().toISOString(),
-      direction: state.dir, ...(tag.token ? { token: tag.token } : { uid: tag.uid })
+      direction: state.dir, ...(tag.sun ? { sun: tag.sun } : tag.token ? { token: tag.token } : { uid: tag.uid })
     };
     if (!navigator.onLine) return queueTap(item);
     try {

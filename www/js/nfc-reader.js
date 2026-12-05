@@ -62,6 +62,21 @@
     return /^[0-9A-F]{8}$|^[0-9A-F]{14}$|^[0-9A-F]{20}$/.test(hex) ? hex : null;
   }
 
+  // رابط NTAG 424 SUN: picc_data + cmac يتغيران مع كل لمسة — الخادم يتحقق منهما
+  function sunFrom(url) {
+    try {
+      const u = new URL(String(url || ''));
+      const p = u.searchParams.get('picc_data'), c = u.searchParams.get('cmac');
+      return p && c && /^[0-9a-fA-F]{32}$/.test(p) && /^[0-9a-fA-F]{16}$/.test(c) ? { picc_data: p, cmac: c } : null;
+    } catch { return null; }
+  }
+  function decodeUrl(record) {
+    try {
+      if (record.recordType !== 'url' && record.recordType !== 'absolute-url') return null;
+      return new TextDecoder().decode(record.data).trim();
+    } catch { return null; }
+  }
+
   function decodeText(record) {
     try {
       if (record.recordType !== 'text') return null;
@@ -77,14 +92,14 @@
     // كل قراءة: تجاهل التكرار، ثم نقرة واهتزاز فوريان، ثم تسليمها للصفحة
     const onTag = (tag) => {
       if (!fresh(tag)) return;
-      if (tag.uid || tag.token) tap();
+      if (tag.uid || tag.token || tag.sun) tap();
       onTagRaw(tag);
     };
     const plugin = native();
     if (plugin) {
       const handle = await plugin.addListener('tag', (t) => {
         const token = t.ndefText && /^NC1\./.test(t.ndefText) ? t.ndefText : null;
-        onTag({ uid: normalizeUid(t.uid), token, raw: t });
+        onTag({ uid: normalizeUid(t.uid), token, sun: sunFrom(t.ndefUri), raw: t });
       });
       try {
         await plugin.startScan();
@@ -103,12 +118,13 @@
       const ctrl = new AbortController();
       const reader = new window.NDEFReader();
       reader.onreading = (event) => {
-        let token = null;
+        let token = null, sun = null;
         for (const rec of event.message?.records || []) {
+          sun = sun || sunFrom(decodeUrl(rec));
           const txt = decodeText(rec);
           if (txt && /^NC1\./.test(txt)) { token = txt; break; }
         }
-        onTag({ uid: normalizeUid(event.serialNumber), token });
+        onTag({ uid: normalizeUid(event.serialNumber), token, sun });
       };
       reader.onreadingerror = () => onError && onError(new Error('تعذّرت قراءة البطاقة — قد لا يدعمها المتصفح. جرّب التطبيق أو QR.'));
       // يجب أن يُستدعى بعد ضغطة المستخدم (يطلب الإذن أول مرة)
