@@ -268,6 +268,12 @@
       rows.push(H.row({ href: '/pending-registrations.html', icon: 'ri-user-add-line', tone: 'warning', title: 'طلبات تسجيل جديدة', meta: 'بانتظار القبول أو الرفض', chip: String(home.pendingRegistrations), chipTone: 'warning' }));
       H.badges['/pending-registrations.html'] = home.pendingRegistrations;
     }
+    if (home?.pendingExcuses) {
+      rows.push(H.row({ href: '/excuses.html', icon: 'ri-file-shield-2-line', tone: 'info', title: 'أعذار غياب', meta: 'بانتظار الاعتماد أو الرفض', chip: String(home.pendingExcuses), chipTone: 'info' }));
+    }
+    if (home?.pendingDeletions) {
+      rows.push(H.row({ href: '/manage-users.html', icon: 'ri-user-unfollow-line', tone: 'danger', title: 'طلبات حذف حسابات', meta: 'تُنفَّذ تلقائياً بعد 30 يوماً بلا قرار', chip: String(home.pendingDeletions), chipTone: 'danger' }));
+    }
     if (home?.pendingReports?.count) {
       const late = home.pendingReports.overdue;
       rows.push(H.row({ href: '/moderation.html', icon: 'ri-flag-line', tone: 'danger', title: 'بلاغات محتوى', meta: late ? `${late} تجاوز مهلة 24 ساعة` : 'يجب البتّ خلال 24 ساعة', chip: String(home.pendingReports.count), chipTone: 'danger' }));

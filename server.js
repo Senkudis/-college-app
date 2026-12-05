@@ -313,7 +313,7 @@ const uploadsStaticOptions = {
    الملف ليس سرّاً، وتخمينه كان يكفي لتنزيل عمل طالب أو صورة تحويل بنكي.
    نطلب توكناً صالحاً قبل تسليمها — والمحتوى الأكاديمي العام يبقى كما هو. */
 const authMiddleware = require('./middleware/auth.middleware');
-const PRIVATE_UPLOAD_DIRS = ['submissions', 'receipts', 'photos']; // photos: صور الهوية، تُخدم بروابط موقّعة فقط
+const PRIVATE_UPLOAD_DIRS = ['submissions', 'receipts', 'photos', 'excuses']; // photos: صور الهوية، تُخدم بروابط موقّعة فقط
 
 app.use('/uploads/lectures', express.static(path.join(__dirname, 'uploads/lectures'), uploadsStaticOptions));
 app.use('/uploads/assignments', express.static(path.join(__dirname, 'uploads/assignments'), uploadsStaticOptions));
@@ -601,6 +601,7 @@ app.use("/api/references", require("./routes/reference.routes.js"));
 app.use("/api/assignments", require("./routes/assignment.routes.js"));
 app.use("/api/submissions", require("./routes/submission.routes.js"));
 app.use("/api/attendance", require("./routes/attendance.routes"));
+app.use("/api/excuses", require("./routes/excuse.routes"));
 app.use("/api/batches", require("./routes/batch.routes"));
 app.use("/api/videos", require("./routes/video.routes"));
 app.use("/api/videos", require("./routes/comment.routes"));

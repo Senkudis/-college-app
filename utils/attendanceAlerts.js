@@ -16,6 +16,7 @@ async function notifyLowAttendance(io, absentStudentIds) {
       let total = 0, present = 0;
       for (const rec of allRecords) {
         const entry = rec.students?.find(s => s.student && s.student.toString() === studentId);
+        if (entry?.status === 'excused') continue; // الحصة المعذورة لا تُحسب
         total++;
         if (entry && (entry.status === 'present' || entry.status === 'late')) present++;
       }

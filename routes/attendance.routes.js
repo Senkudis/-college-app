@@ -8,6 +8,7 @@ const role = require("../middleware/role.middleware");
 const { verifySubjectAccess } = require("../middleware/ownership.middleware");
 const { success, fail, notFound, serverError } = require("../utils/response");
 const { notifyLowAttendance } = require("../utils/attendanceAlerts");
+const excuses = require("../utils/attendanceExcuses");
 
 function canAccessSubject(user, subject) {
   if (!subject) return false;
@@ -138,11 +139,13 @@ router.post("/", auth, role("dean", "doctor", "leader", "admin"), verifySubjectA
     for (const entry of students) {
       const sid = String(entry?.student || entry?.studentId || "");
       if (!mongoose.Types.ObjectId.isValid(sid) || seen.has(sid) || !allowedStudents.has(sid)) continue;
-      if (!["present", "absent"].includes(entry.status)) {
+      // "بعذر" لا يُرصد يدوياً: يُعاد غائباً ثم تطبّقه الأعذار المعتمدة بعد الحفظ
+      const st = entry.status === "excused" ? "absent" : entry.status;
+      if (!["present", "absent"].includes(st)) {
         return fail(res, "حالة الحضور يجب أن تكون حاضر أو غائب", 400);
       }
       seen.add(sid);
-      cleanStudents.push({ student: sid, status: entry.status });
+      cleanStudents.push({ student: sid, status: st });
     }
     if (!cleanStudents.length) {
       return fail(res, "لا يوجد طلاب صالحون في قائمة الحضور لهذه المادة", 400);
@@ -155,12 +158,16 @@ router.post("/", auth, role("dean", "doctor", "leader", "admin"), verifySubjectA
     const previous = await Attendance.findOne({ subject, date }).select("students").lean();
     req.previouslyAbsent = new Set((previous?.students || []).filter(s => s.status === "absent").map(s => String(s.student)));
 
-    const attendance = await Attendance.findOneAndUpdate(
+    let attendance = await Attendance.findOneAndUpdate(
       { subject, date },
       { students: cleanStudents, recordedBy: req.user.id },
       { upsert: true, returnDocument: 'after', runValidators: true }
     );
-    req.body.students = cleanStudents;
+    // الأعذار المعتمدة تغلب "غائب" (ولا تمسّ "حاضر") — والمعذور لا يُنذَر
+    if (await excuses.applyToRecord(subject, date)) {
+      attendance = await Attendance.findOne({ subject, date });
+    }
+    req.body.students = (attendance?.students || cleanStudents).map(s => ({ student: String(s.student), status: s.status }));
     res.json(attendance);
   } catch (err) {
     return serverError(res, err, "تسجيل الحضور");
@@ -255,6 +262,7 @@ router.get("/summary/:studentId", auth, async (req, res) => {
 
     let totalSessions = 0;
     let presentCount = 0;
+    let excusedCount = 0;
     const bySubject = {};
 
     for (const record of records) {
@@ -264,8 +272,10 @@ router.get("/summary/:studentId", auth, async (req, res) => {
       const subjectName = record.subject?.name || "غير محدد";
 
       if (!bySubject[subjectId]) {
-        bySubject[subjectId] = { name: subjectName, total: 0, present: 0 };
+        bySubject[subjectId] = { name: subjectName, total: 0, present: 0, excused: 0 };
       }
+      // الحصة المعذورة لا تُحسب في المقام
+      if (status === "excused") { bySubject[subjectId].excused++; excusedCount++; continue; }
       bySubject[subjectId].total++;
       totalSessions++;
       if (status === "present") {
@@ -288,6 +298,7 @@ router.get("/summary/:studentId", auth, async (req, res) => {
       totalSessions,
       presentCount,
       absentCount: totalSessions - presentCount,
+      excusedCount,
       overallRate,
       isAtRisk,
       threshold: 75,
@@ -348,6 +359,7 @@ router.get("/batch-report", auth, role("dean", "doctor", "leader", "admin"), asy
         if (!entry || !entry.student) continue;
         const sid = entry.student.toString();
         if (!statsMap[sid]) continue;
+        if (entry.status === "excused") continue;
         statsMap[sid].total++;
         if (entry.status === "present") statsMap[sid].present++;
       }

@@ -121,7 +121,7 @@ router.get("/dashboard", auth, async (req, res) => {
         {
           $group: {
             _id: null,
-            total: { $sum: 1 },
+            total: { $sum: { $cond: [{ $ne: ["$students.status", "excused"] }, 1, 0] } },
             present: {
               $sum: {
                 $cond: [{ $eq: ["$students.status", "present"] }, 1, 0]
@@ -295,7 +295,7 @@ router.get("/report", auth, async (req, res) => {
         {
           $group: {
             _id: "$subject",
-            total: { $sum: 1 },
+            total: { $sum: { $cond: [{ $ne: ["$students.status", "excused"] }, 1, 0] } },
             present: {
               $sum: { $cond: [{ $eq: ["$students.status", "present"] }, 1, 0] }
             }
@@ -325,7 +325,8 @@ router.get("/report", auth, async (req, res) => {
     const present = attMap["present"] || 0;
     const absent = attMap["absent"] || 0;
     const excused = attMap["excused"] || 0;
-    const totalSessions = present + absent + excused;
+    // المعذور لا يدخل المقام: لا يُحسب للطالب ولا عليه
+    const totalSessions = present + absent;
     const attendanceRate = totalSessions > 0
       ? Math.round((present / totalSessions) * 100)
       : null;

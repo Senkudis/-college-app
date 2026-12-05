@@ -126,6 +126,10 @@
     <i class="ri-user-received-line"></i><span id="pendingText"></span><i class="ri-arrow-left-s-line"></i>
   </a>
 
+  <a class="hm-alert" id="excuseAlert" href="/excuses.html" hidden style="background:var(--info-bg, var(--bg-hover));color:var(--info-text, var(--text-main))">
+    <i class="ri-file-shield-2-line"></i><span id="excuseText"></span><i class="ri-arrow-left-s-line"></i>
+  </a>
+
   <!-- طلبات حذف الحسابات: تظهر فقط حين توجد -->
   <section class="mu-del" id="delReqBox" hidden aria-labelledby="delReqTitle">
     <div class="mu-del-head">
@@ -683,6 +687,11 @@
   });
   // عدد طلبات التسجيل الفعلي من ملخص العميد
   CBS.apiGet('/api/reports/home').then(r => r.ok ? r.json() : null).then(j => {
+    const ne = j?.data?.pendingExcuses;
+    if (ne) {
+      document.getElementById('excuseText').textContent = `${CBS.arCount(ne, ['عذر غياب واحد', 'عذرا غياب', 'أعذار غياب', 'عذر غياب'])} بانتظار المراجعة`;
+      document.getElementById('excuseAlert').hidden = false;
+    }
     const n = j?.data?.pendingRegistrations;
     if (!n) return;
     document.getElementById('pendingText').textContent = `${CBS.arCount(n, ['طلب تسجيل واحد', 'طلبا تسجيل', 'طلبات تسجيل', 'طلب تسجيل'])} بانتظار المراجعة`;

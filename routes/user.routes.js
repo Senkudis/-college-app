@@ -851,7 +851,7 @@ router.get('/portfolio/:id', authMiddleware, async (req, res) => {
     let presentClasses = 0;
     myRecords.forEach(rec => {
       const entry = (rec.students || []).find(st => st.student && String(st.student) === myId);
-      if (!entry) return;
+      if (!entry || entry.status === 'excused') return;
       totalClasses++;
       if (entry.status === 'present') presentClasses++;
     });

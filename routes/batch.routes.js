@@ -134,7 +134,7 @@ router.get("/:id", auth, async (req, res) => {
         records.forEach(r => {
           (r.students || []).forEach(st => {
             const sid = st.student ? st.student.toString() : null;
-            if (sid && studentStatsMap[sid]) {
+            if (sid && studentStatsMap[sid] && st.status !== "excused") {
               studentStatsMap[sid].total++;
               if (st.status === "present") studentStatsMap[sid].present++;
             }

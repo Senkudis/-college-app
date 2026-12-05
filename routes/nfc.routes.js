@@ -28,6 +28,7 @@ const User = require("../models/User");
 const Subject = require("../models/Subject");
 const Batch = require("../models/Batch");
 const Attendance = require("../models/Attendance");
+const excuses = require("../utils/attendanceExcuses");
 const NfcCard = require("../models/NfcCard");
 const NfcSession = require("../models/NfcSession");
 const NfcTap = require("../models/NfcTap");
@@ -554,8 +555,8 @@ router.post("/sessions/:id/approve", auth, async (req, res) => {
     const prev = new Map((existing?.students || []).map(s => [sid(s.student), s.status]));
     const merged = new Map();
     for (const r of payload.roster) {
-      // لا نحوّل حاضراً إلى غائب: رصد يدوي سابق لنفس اليوم يبقى كما هو
-      const status = r.status === "present" || prev.get(r._id) === "present" ? "present" : "absent";
+      // لا نحوّل حاضراً إلى غائب: رصد يدوي سابق لنفس اليوم يبقى كما هو، والمعذور يبقى معذوراً
+      const status = r.status === "present" || prev.get(r._id) === "present" ? "present" : prev.get(r._id) === "excused" ? "excused" : "absent";
       merged.set(r._id, status);
     }
     for (const [k, v] of prev) if (!merged.has(k)) merged.set(k, v); // طلاب خارج الدفعات الحالية: كما هم
@@ -567,6 +568,12 @@ router.post("/sessions/:id/approve", auth, async (req, res) => {
       { students, recordedBy: req.user.id },
       { upsert: true, returnDocument: "after", runValidators: true }
     );
+    // الأعذار المعتمدة تحوّل الغائب المعذور إلى "بعذر" فلا يُنذَر
+    if (await excuses.applyToRecord(session.subject, session.date)) {
+      const rec = await Attendance.findOne({ subject: session.subject, date: session.date }).lean();
+      const exc = new Set((rec?.students || []).filter(s => s.status === "excused").map(s => sid(s.student)));
+      newlyAbsent = newlyAbsent.filter(id => !exc.has(sid(id)));
+    }
 
     const now = new Date();
     if (session.status === "open") session.closedAt = now;

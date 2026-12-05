@@ -24,7 +24,8 @@ const AttendanceSchema = new mongoose.Schema(
         },
         status: {
           type: String,
-          enum: ["present", "absent"],
+          // excused: غياب بعذر معتمد — لا يُحسب في مقام النسبة (utils/attendanceExcuses)
+          enum: ["present", "absent", "excused"],
           default: "absent"
         }
       }
