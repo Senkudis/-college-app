@@ -392,6 +392,69 @@ router.get("/batch-report", auth, role("dean", "doctor", "leader", "admin"), asy
   }
 });
 
+/* نسب الحضور الحية لمادة واحدة — شاشة الدكتور.
+   المصدر الوحيد هو سجل Attendance الرسمي (الرصد اليدوي + جلسات NFC المعتمدة).
+   جلسات NFC غير المعتمدة لا تدخل النسبة بعد، فنعيد عددها ليظهر تنبيه للدكتور
+   بدل أن يظن أن النسبة ناقصة أو خاطئة. والحصص المعذورة خارج المقام. */
+const RATE_RED = 75, RATE_AMBER = 85;
+router.get("/subject-rates", auth, role("dean", "doctor", "leader", "admin"), verifySubjectAccess, async (req, res) => {
+  try {
+    const subject = req.subject;
+    const subjectId = String(subject._id);
+    const batches = (subject.batches || []).map(String);
+    const [students, records, subjectDoc] = await Promise.all([
+      User.find({ roles: { $in: ["student", "leader"] }, isActive: true, ...(batches.length ? { batch: { $in: batches } } : {}) })
+        .select("name studentId batch").populate("batch", "name").lean(),
+      Attendance.find({ subject: subjectId }).select("date students updatedAt").lean(),
+      require("../models/Subject").findById(subjectId).select("name").lean()
+    ]);
+    records.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const recent = records.slice(-8);
+    const NfcSession = require("../models/NfcSession");
+    const pendingNfc = (await NfcSession.find({ subject: subjectId, status: { $in: ["open", "closed"] } }).select("date status").lean())
+      .map(s => ({ date: s.date, status: s.status }));
+
+    const rows = students.map(st => {
+      const id = String(st._id);
+      let present = 0, absent = 0, excused = 0;
+      const last = [];
+      for (const rec of records) {
+        const e = (rec.students || []).find(x => String(x.student) === id);
+        const status = e ? e.status : null; // null = لم يكن مسجلاً يومها (طالب أُضيف لاحقاً)
+        if (status === "present") present++;
+        else if (status === "excused") excused++;
+        else if (status === "absent") absent++;
+        if (recent.includes(rec)) last.push(status || "none");
+      }
+      const counted = present + absent;
+      const rate = counted ? Math.round((present / counted) * 100) : null;
+      return {
+        _id: id, name: st.name, studentId: st.studentId || "", batch: st.batch?.name || "",
+        present, absent, excused, counted, rate,
+        level: rate === null ? "none" : rate < RATE_RED ? "danger" : rate < RATE_AMBER ? "warning" : "ok",
+        last
+      };
+    }).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101) || a.name.localeCompare(b.name, "ar"));
+
+    const rated = rows.filter(r => r.rate !== null);
+    return success(res, {
+      subject: { _id: subjectId, name: subjectDoc?.name || "" },
+      sessions: records.length,
+      lastSessionDate: records.length ? records[records.length - 1].date : null,
+      recentDates: recent.map(r => r.date),
+      thresholds: { red: RATE_RED, amber: RATE_AMBER },
+      average: rated.length ? Math.round(rated.reduce((s, r) => s + r.rate, 0) / rated.length) : null,
+      atRisk: rows.filter(r => r.level === "danger").length,
+      warning: rows.filter(r => r.level === "warning").length,
+      pendingNfc,
+      students: rows,
+      generatedAt: new Date()
+    });
+  } catch (err) {
+    return serverError(res, err, "نسب حضور المادة");
+  }
+});
+
 // جلب سجل حضور محدد
 router.get("/:id", auth, role("dean", "doctor", "leader", "admin"), async (req, res) => {
   try {

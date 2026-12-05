@@ -31,7 +31,9 @@ const NfcSessionSchema = new mongoose.Schema(
     mode: { type: String, enum: ["entry", "entry_exit"], default: "entry" },
     allowQr: { type: Boolean, default: true },
     delegates: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
-    manual: [ManualSchema]
+    manual: [ManualSchema],
+    // آخر تذكير للدكتور بأن الجلسة لم تُعتمد (لا تدخل سجل الحضور قبل الاعتماد)
+    remindedAt: { type: Date, default: null }
   },
   { timestamps: true, collection: "nfc_sessions" }
 );

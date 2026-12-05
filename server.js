@@ -743,6 +743,16 @@ cron.schedule("30 3 * * *", async () => {
   }
 }, CRON_TZ);
 
+// جلسات الحضور بالبطاقة غير المعتمدة لا تدخل النسب — تذكير الدكتور مساءً
+cron.schedule("0 19 * * *", async () => {
+  try {
+    const r = await require("./utils/nfcReminders").remindUnapproved(Date.now(), app.get("io"));
+    if (r.sessions) console.log(`[NFC] ذُكّر ${r.doctors} دكتور بـ ${r.sessions} جلسة غير معتمدة`);
+  } catch (err) {
+    console.error("[NFC] فشل تذكير الجلسات غير المعتمدة:", err.message);
+  }
+}, CRON_TZ);
+
 // 2. تذكير الطلاب ذوي الرسوم المتأخرة — يفحص يومياً 9 صباحاً لكن يذكّر الطالب
 //    مرة كل 7 أيام فقط (كان التذكير يومياً بنص متطابق فيغرق صندوق الإشعارات)
 const FEE_REMINDER_TITLE = "⚠️ تذكير: رسوم دراسية مستحقة";

@@ -128,3 +128,35 @@ test.describe("Attendance excuses", () => {
     assert.strictEqual((await api(`/api/excuses/${p.data.data.excuse._id}`, { method: "DELETE", token: studentToken })).status, 200);
   });
 });
+
+test.describe("Subject attendance rates (doctor live list)", () => {
+  test("rates exclude excused sessions, sort lowest first, and need subject access", async () => {
+    const r = await api(`/api/attendance/subject-rates?subject=${subjectId}`, { token: doctorToken });
+    assert.strictEqual(r.status, 200, r.raw);
+    const d = r.data.data;
+    assert.strictEqual(d.subject.name, "شبكات");
+    const me = d.students.find(s => s._id === studentId);
+    assert.ok(me);
+    assert.ok(me.excused >= 1);
+    assert.strictEqual(me.counted, me.present + me.absent);
+    const rates = d.students.filter(s => s.rate !== null).map(s => s.rate);
+    assert.deepStrictEqual(rates, [...rates].sort((a, b) => a - b));
+    assert.strictEqual((await api(`/api/attendance/subject-rates?subject=${subjectId}`, { token: studentToken })).status, 403);
+  });
+
+  test("unapproved card sessions are reported, and their doctor is reminded once", async () => {
+    const S = mongoose.model("NfcSession");
+    const doc = await mongoose.model("User").findOne({ email: "doc.ex@college.edu" });
+    await S.create({ subject: subjectId, doctor: doc._id, date: "2026-11-20", closesAt: new Date(Date.now() - 5 * 3600e3), status: "closed" });
+    const r = await api(`/api/attendance/subject-rates?subject=${subjectId}`, { token: doctorToken });
+    assert.strictEqual(r.data.data.pendingNfc.length, 1);
+    const { remindUnapproved } = require("../utils/nfcReminders");
+    const first = await remindUnapproved();
+    assert.strictEqual(first.sessions, 1);
+    assert.strictEqual(first.doctors, 1);
+    const second = await remindUnapproved();
+    assert.strictEqual(second.sessions, 0, "reminded only once");
+    const notes = await mongoose.model("Notification").find({ recipients: String(doc._id) });
+    assert.ok(notes.some(n => n.title.includes("بانتظار الاعتماد")));
+  });
+});

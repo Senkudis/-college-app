@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <script>if(localStorage.getItem('darkMode')==='true' || (!localStorage.getItem('darkMode') && window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.setAttribute('data-theme', 'dark');}</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>نسب الحضور | كلية النصر التقنية</title>
+  <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css?v=2026120501">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120501">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120501">
+  <style>
+    .ar-pick { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .ar-pick select { flex: 1; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--hm-surface, var(--bg-card)); color: var(--text-main); font: inherit; }
+    .ar-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .ar-stat { background: var(--hm-surface, var(--bg-card)); border: 1px solid var(--border); border-radius: 14px; padding: 10px 8px; text-align: center; }
+    .ar-stat b { display: block; font-size: 1.25rem; color: var(--text-main); direction: ltr; }
+    .ar-stat span { font-size: .72rem; color: var(--text-muted); }
+    .ar-stat[data-tone="danger"] b { color: var(--danger-text); }
+    .ar-stat[data-tone="warning"] b { color: var(--warning-text); }
+    @media (max-width: 420px) { .ar-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .ar-pending { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--warning-bg); color: var(--warning-text); font-size: .84rem; line-height: 1.6; margin-bottom: 12px; }
+    .ar-pending a { color: inherit; font-weight: 800; }
+    .ar-row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+    .ar-row + .ar-row { border-top: 1px solid var(--border); }
+    .ar-body { flex: 1; min-width: 0; }
+    .ar-name { font-weight: 800; color: var(--text-main); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ar-meta { font-size: .74rem; color: var(--text-muted); margin-top: 2px; }
+    .ar-dots { display: flex; gap: 3px; margin-top: 6px; direction: ltr; justify-content: flex-end; }
+    .ar-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--border); }
+    .ar-dot.present { background: var(--success, #16a34a); }
+    .ar-dot.absent { background: var(--danger, #dc2626); }
+    .ar-dot.excused { background: var(--info, #0284c7); }
+    .ar-rate { min-width: 58px; text-align: center; font-weight: 900; font-size: 1rem; padding: 6px 8px; border-radius: 10px; direction: ltr; }
+    .ar-rate[data-tone="ok"] { color: var(--success-text); background: var(--success-bg); }
+    .ar-rate[data-tone="warning"] { color: var(--warning-text); background: var(--warning-bg); }
+    .ar-rate[data-tone="danger"] { color: var(--danger-text); background: var(--danger-bg); }
+    .ar-rate[data-tone="none"] { color: var(--text-muted); background: var(--bg-hover); font-size: .78rem; }
+    .ar-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: .74rem; color: var(--text-muted); margin: 8px 2px 12px; }
+    .ar-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; margin-inline-end: 4px; }
+    .ar-foot { font-size: .74rem; color: var(--text-muted); margin-top: 10px; line-height: 1.7; }
+    .ar-tools { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .ar-tools .ui-search { flex: 1; min-width: 180px; margin: 0; }
+  </style>
+</head>
+<body>
+
+<header class="main-header">
+  <div class="header-brand">
+    <img src="/assets/logo.png" class="header-logo" alt="شعار كلية النصر التقنية - جامعة النصر التقنية">
+    <div class="header-title-group">
+      <strong>كلية النصر التقنية</strong>
+      <small>نسب الحضور</small>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn-icon" onclick="CBS.toggleDark()" title="الوضع الليلي" aria-label="تبديل الوضع الليلي"><i class="ri-moon-line" id="themeIcon"></i></button>
+  </div>
+</header>
+
+<div class="page-content">
+  <div class="welcome-banner" style="--page-accent:#047857">
+    <div class="welcome-banner-icon-wrap"><i class="ri-bar-chart-horizontal-line welcome-banner-icon"></i></div>
+    <div class="welcome-banner-body">
+      <h2>نسب الحضور حسب المادة</h2>
+      <p>كل طالب بنسبته، الأقل أولاً. تتحدث مع كل رصد أو اعتماد جلسة بطاقة.</p>
+    </div>
+  </div>
+
+  <div class="ar-pick">
+    <select id="subjectSelect" aria-label="المادة" onchange="loadRates()"><option value="">اختر المادة</option></select>
+    <button type="button" class="ui-act icon" onclick="loadRates()" title="تحديث" aria-label="تحديث"><i class="ri-refresh-line"></i></button>
+  </div>
+
+  <div id="report" hidden>
+    <div id="pendingBox"></div>
+    <div class="ar-stats">
+      <div class="ar-stat"><b id="stSessions">0</b><span>محاضرة مرصودة</span></div>
+      <div class="ar-stat"><b id="stAvg">-</b><span>متوسط الحضور</span></div>
+      <div class="ar-stat" data-tone="danger"><b id="stRisk">0</b><span id="stRiskLbl">تحت 75٪</span></div>
+      <div class="ar-stat" data-tone="warning"><b id="stWarn">0</b><span id="stWarnLbl">بين 75 و85٪</span></div>
+    </div>
+
+    <div class="ui-chips" id="levelChips" aria-label="تصفية">
+      <button type="button" class="ui-chip" data-l="" aria-pressed="true">الكل</button>
+      <button type="button" class="ui-chip" data-l="danger" aria-pressed="false">معرّضون للحرمان</button>
+      <button type="button" class="ui-chip" data-l="warning" aria-pressed="false">تحذير</button>
+    </div>
+    <div class="ar-tools">
+      <div class="ui-search"><i class="ri-search-line"></i><input type="search" id="q" placeholder="ابحث بالاسم أو الرقم الجامعي" aria-label="بحث" oninput="renderRows()"></div>
+      <button type="button" class="ui-act" onclick="exportExcel()"><i class="ri-file-excel-2-line"></i> Excel</button>
+      <button type="button" class="ui-act" onclick="exportPdf()"><i class="ri-file-pdf-2-line"></i> PDF</button>
+    </div>
+    <div class="ar-legend" id="legend">
+      <span><i style="background:var(--success,#16a34a)"></i>حاضر</span>
+      <span><i style="background:var(--danger,#dc2626)"></i>غائب</span>
+      <span><i style="background:var(--info,#0284c7)"></i>بعذر (لا يُحسب)</span>
+      <span><i style="background:var(--border)"></i>لم يكن مسجلاً</span>
+      <span id="dotsHint"></span>
+    </div>
+    <div class="hm-list" id="rows"></div>
+    <div class="ar-foot" id="foot"></div>
+  </div>
+  <div id="emptyBox"></div>
+</div>
+
+<div id="toast-container"></div>
+<footer class="main-footer">حقوق النشر &copy; <span id="year"></span> كلية النصر التقنية</footer>
+
+<script charset="UTF-8" src="/js/shared.js?v=2026120501"></script>
+<script charset="UTF-8" src="/js/app.js?v=2026120501"></script>
+<script>
+  CBS.init({ requireRoles: ['dean', 'doctor', 'leader', 'admin'] });
+  document.getElementById('year').textContent = new Date().getFullYear();
+  const esc = s => CBS.escapeHTML(String(s ?? ''));
+  const pct = r => r === null || r === undefined ? '-' : `⁦${r}%⁩`;
+  const dayLabel = d => { const x = new Date(d + 'T00:00:00'); return isNaN(x) ? d : x.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' }); };
+  let data = null, level = '';
+
+  async function loadSubjects() {
+    try {
+      const res = await CBS.apiGet('/api/subjects');
+      const j = await CBS.readJson(res);
+      const list = j.data?.subjects || j.subjects || j.data || j;
+      const activeBatch = CBS.getBatchId?.() || '';
+      const inBatch = s => !activeBatch || (s.batches || []).some(b => String(b?._id || b) === String(activeBatch));
+      const visible = (Array.isArray(list) ? list : []).filter(inBatch);
+      const sel = document.getElementById('subjectSelect');
+      sel.innerHTML = '<option value="">اختر المادة</option>' + visible.map(s => `<option value="${esc(s._id)}">${esc(s.name)}</option>`).join('');
+      const want = new URLSearchParams(location.search).get('subject');
+      if (want && visible.some(s => String(s._id) === want)) { sel.value = want; loadRates(); }
+      else if (visible.length === 1) { sel.value = visible[0]._id; loadRates(); }
+      else if (!visible.length) document.getElementById('emptyBox').innerHTML = '<div class="hm-list"><div class="hm-row hm-empty"><div class="hm-row-body"><div class="hm-row-title">لا توجد مواد في هذه الدفعة</div></div></div></div>';
+    } catch { CBS.toast('تعذر تحميل المواد', '', 'error'); }
+  }
+
+  async function loadRates() {
+    const id = document.getElementById('subjectSelect').value;
+    if (!id) return;
+    document.getElementById('report').hidden = false;
+    CBS.showLoading('rows', 'جاري الحساب...', 'skeleton-list');
+    try {
+      const j = await CBS.readJson(await CBS.apiGet('/api/attendance/subject-rates?subject=' + encodeURIComponent(id)));
+      data = j.data;
+      const t = data.thresholds;
+      document.getElementById('stSessions').textContent = data.sessions;
+      document.getElementById('stAvg').textContent = pct(data.average);
+      document.getElementById('stRisk').textContent = data.atRisk;
+      document.getElementById('stWarn').textContent = data.warning;
+      document.getElementById('stRiskLbl').textContent = `تحت ${t.red}٪`;
+      document.getElementById('stWarnLbl').textContent = `بين ${t.red} و${t.amber}٪`;
+      document.getElementById('dotsHint').textContent = data.recentDates.length ? `المربعات: آخر ${data.recentDates.length} محاضرات (${dayLabel(data.recentDates[0])} إلى ${dayLabel(data.recentDates[data.recentDates.length - 1])})` : '';
+      const p = data.pendingNfc || [];
+      document.getElementById('pendingBox').innerHTML = p.length
+        ? `<div class="ar-pending"><i class="ri-time-line"></i><div>${p.length === 1 ? 'جلسة بطاقة واحدة' : p.length + ' جلسات بطاقة'} (${p.map(s => dayLabel(s.date)).join('، ')}) لم تُعتمد بعد، فلا تدخل في هذه النسب. <a href="/nfc-attendance.html">افتح الحضور بالبطاقة واعتمدها</a>.</div></div>`
+        : '';
+      document.getElementById('foot').textContent =
+        `النسبة = الحضور ÷ (الحضور + الغياب). الغياب بعذر معتمد لا يُحسب. المصدر: سجل الحضور الرسمي (الرصد اليدوي وجلسات البطاقة المعتمدة). آخر تحديث ${new Date(data.generatedAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}.`;
+      renderRows();
+    } catch (e) {
+      document.getElementById('rows').innerHTML = `<div class="alert alert-danger show">${esc(e.message || 'تعذر الحساب')}</div>`;
+    }
+  }
+
+  function filtered() {
+    const q = document.getElementById('q').value.trim().toLowerCase();
+    return (data?.students || []).filter(s => (!level || s.level === level) && (!q || s.name.toLowerCase().includes(q) || String(s.studentId).toLowerCase().includes(q)));
+  }
+
+  function renderRows() {
+    if (!data) return;
+    const list = filtered();
+    document.getElementById('rows').innerHTML = list.length ? list.map(s => `<div class="ar-row">
+      <div class="ar-body">
+        <div class="ar-name">${esc(s.name)}</div>
+        <div class="ar-meta">${[s.studentId, s.batch].filter(Boolean).map(esc).join(' · ')}${s.studentId || s.batch ? ' · ' : ''}حضر ${s.present} من ${s.counted}${s.excused ? ` · ${s.excused} بعذر` : ''}</div>
+        <div class="ar-dots" aria-hidden="true">${s.last.map(x => `<span class="ar-dot ${x}"></span>`).join('')}</div>
+      </div>
+      <span class="ar-rate" data-tone="${s.level}">${s.rate === null ? 'لا رصد' : pct(s.rate)}</span>
+    </div>`).join('')
+      : '<div class="hm-row hm-empty"><div class="hm-row-body"><div class="hm-row-title">لا طلاب في هذا التصنيف</div></div></div>';
+  }
+
+  document.getElementById('levelChips').addEventListener('click', e => {
+    const b = e.target.closest('.ui-chip'); if (!b) return;
+    level = b.dataset.l;
+    document.querySelectorAll('#levelChips .ui-chip').forEach(c => c.setAttribute('aria-pressed', String(c === b)));
+    renderRows();
+  });
+
+  function tableHtml(list) {
+    return `<table id="__arTable" border="1" style="border-collapse:collapse;width:100%;font-family:inherit">
+      <thead><tr><th>#</th><th>الطالب</th><th>الرقم الجامعي</th><th>الدفعة</th><th>حاضر</th><th>غائب</th><th>بعذر</th><th>النسبة</th></tr></thead>
+      <tbody>${list.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.studentId)}</td><td>${esc(s.batch)}</td><td>${s.present}</td><td>${s.absent}</td><td>${s.excused}</td><td>${s.rate === null ? '-' : s.rate + '%'}</td></tr>`).join('')}</tbody></table>`;
+  }
+  function exportExcel() {
+    if (!data) return;
+    const div = document.createElement('div');
+    div.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0;pointer-events:none;';
+    div.innerHTML = tableHtml(filtered());
+    document.body.appendChild(div);
+    CBS.exportTableToExcel('__arTable', `Attendance_rates_${data.subject.name}.xlsx`);
+    div.remove();
+  }
+  function exportPdf() {
+    if (!data) return;
+    const html = `<div dir="rtl" style="font-family:inherit;padding:8px">
+      <h2 style="margin:0 0 4px">نسب الحضور: ${esc(data.subject.name)}</h2>
+      <div style="font-size:12px;color:#555;margin-bottom:10px">${data.sessions} محاضرة مرصودة · متوسط ${data.average ?? '-'}% · ${data.atRisk} تحت ${data.thresholds.red}% · ${new Date().toLocaleDateString('ar-EG-u-nu-latn')}</div>
+      ${tableHtml(filtered())}
+      <div style="font-size:11px;color:#666;margin-top:8px">النسبة = الحضور ÷ (الحضور + الغياب). الغياب بعذر معتمد لا يُحسب.</div></div>`;
+    CBS.exportPdfWithFeedback(html, { filename: `attendance-rates-${data.subject.name}.pdf` }).catch(() => {});
+  }
+
+  loadSubjects();
+</script>
+</body>
+</html>
