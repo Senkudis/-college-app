@@ -45,7 +45,9 @@ const sendEmail = async ({ to, subject, html }) => {
       html
     });
 
-    console.log("✅ Email sent successfully:", info.messageId);
+    /* على الاستضافة لا يُحفظ إلا stderr: نسجّل النجاح فيه مع رد خادم البريد
+       (250 ... queued) حتى نعرف أن الرسالة خرجت فعلاً عند تتبع شكوى "لم يصل". */
+    console.warn("[Email] sent:", info.messageId, "|", String(info.response || "").slice(0, 120), "| accepted:", (info.accepted || []).length, "rejected:", (info.rejected || []).length);
     return true;
   } catch (error) {
     console.error("❌ Email sending error:", error);
