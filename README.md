@@ -1,39 +1,62 @@
-﻿# College App (kedwebcbs)
+# College App
 
-نظام إدارة المحاضرات والطلاب والأنشطة الأكاديمية (College Management & Academic Platform).
+An Arabic-first college management system and learning management system built by a student in Sudan for Al-Nasr Technical College. The project is intended to bring academic materials and campus workflows into one place; it is currently a pilot and has not been adopted or approved by the college.
 
-## 🚀 المميزات الرئيسية (Features)
-- 📚 **إدارة المواد والمحاضرات:** رفع واستعراض المحاضرات والملفات ومصادر التعلم.
-- 🤖 **المساعد الذكي (كيدي - Kedy AI):** المساعدة في استيعاب المناهج وحل الاستفسارات وقراءة ملفات الـ PDF وتلخيصها.
-- 📝 **الواجبات والتكليفات:** رفع التكليفات واستلام إجابات الطلاب وتقييمها.
-- 📊 **لوحة تحكم إدارية:** إدارة الدفعات، الطلاب، المواد، الإشعارات والحضور.
-- 📱 **دعم الأجهزة المتعددة:** منصة ويب (PWA) وتطبيق موبايل (Android / iOS) مدعوم عبر Capacitor.
-- 🔔 **إشعارات فورية:** دعم الإشعارات اللحظية عبر WebSockets و Push Notifications.
+## What it includes
 
-## 🛠️ التقنيات المستخدمة (Tech Stack)
-- **Backend:** Node.js, Express.js, MongoDB (Mongoose), Socket.io
-- **Frontend:** Vanilla JS / Modern HTML5, CSS3, PWA (Service Workers)
-- **Mobile:** Capacitor (Android & iOS)
-- **AI Integration:** Google Gemini API
+- Separate experiences for administrators, lecturers, students, and batch leaders.
+- Courses, lectures, learning materials, assignments, submissions, attendance, quizzes, fees, and notifications.
+- A study assistant for questions, course files, and summaries.
+- A progressive web app and Android/iOS clients built with Capacitor.
 
-## ⚙️ التشغيل محلياً (Getting Started)
+## Technology
 
-1. **تثبيت الحزم (Dependencies):**
-   ```bash
+- Node.js and Express
+- MongoDB with Mongoose
+- HTML, CSS, and JavaScript (PWA)
+- Capacitor for Android and iOS
+- Socket.IO and Firebase services for real-time and push notifications
+
+The repository's `package.json` and configuration files are the source of truth for current dependencies and setup.
+
+## Run locally
+
+Requirements: a supported Node.js version, npm, and a MongoDB instance you can access.
+
+1. Clone this repository and install dependencies:
+
+   ```sh
    npm install
    ```
 
-2. **إعداد متغيرات البيئة:**
-   قم بنسخ ملف `.env.example` إلى `.env` واملأ القيم المناسبة:
-   ```bash
+2. Copy the example environment file and set the values for your own development environment. Do not commit real credentials or student data.
+
+   ```sh
    cp .env.example .env
    ```
 
-3. **بدء تشغيل الخادم:**
-   ```bash
+3. Start the server:
+
+   ```sh
    npm start
    ```
-   أو في وضع التطوير:
-   ```bash
-   npm run dev
-   ```
+
+   For development, use `npm run dev`. The available test and check scripts are listed in `package.json`.
+
+## Roadmap
+
+### NFC smart-card attendance and campus entry
+
+This is a design-stage roadmap item, not an implemented feature in this repository. The proposal explores NFC-card attendance, with a QR alternative and possible campus-entry checks. It needs implementation, testing, and approval before it can be described as available or used by the college.
+
+## Project status
+
+This is an early, independently built pilot for one college. The college has not approved it for official use, and registrations do not mean institutional adoption. Feedback and code contributions are welcome, especially fixes, tests, accessibility improvements, and documentation.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and how to propose a change.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
