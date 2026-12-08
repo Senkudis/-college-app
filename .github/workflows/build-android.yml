@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feature/nfc-gate # نسخة تجربة تهيئة البطاقات من الهاتف (APK غير موقّع)
     paths:
       - 'android/**'
       - 'www/**'
