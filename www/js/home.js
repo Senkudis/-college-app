@@ -176,6 +176,7 @@
       const tools = [];
       if (has('doctor', 'dean', 'admin')) tools.push(T('/nfc-attendance.html', 'ri-rfid-line', 'الحضور بالبطاقة'));
       if (has('dean', 'admin')) tools.push(T('/nfc-cards.html', 'ri-id-card-line', 'بطاقات الطلاب'));
+      if (has('dean', 'admin')) tools.push(T('/nfc-provision.html', 'ri-shield-keyhole-line', 'تهيئة البطاقات'));
       if (has('dean', 'admin')) tools.push(T('/nfc-gate.html', 'ri-door-open-line', 'البوابة'));
       if (has('dean', 'admin')) tools.push(T('/nfc-metrics.html', 'ri-line-chart-line', 'مقاييس التجربة'));
       if (has('student', 'leader')) tools.push(T('/nfc-checkin.html', 'ri-qr-scan-2-line', 'تسجيل حضوري'));

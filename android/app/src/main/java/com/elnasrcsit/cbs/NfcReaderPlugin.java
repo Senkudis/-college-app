@@ -6,6 +6,7 @@ import android.nfc.NdefMessage;
 import android.nfc.NdefRecord;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
+import android.nfc.tech.IsoDep;
 import android.nfc.tech.Ndef;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -28,7 +29,9 @@ import java.util.Arrays;
  * ISO 14443 ويعطينا معرّفها (UID) — ومنها Mifare Classic 1K الحالية —
  * ويقرأ سجل NDEF النصي الموقّع إن وُجد (بطاقات NTAG).
  *
- * لا نقرأ أي قطاعات من الذاكرة ولا نكتب شيئاً على البطاقة.
+ * القراءة العادية لا تكتب شيئاً على البطاقة. الكتابة فقط عبر isoTransceive، وتستعملها
+ * صفحة "تهيئة البطاقات" (nfc-provision.html، للعميد والمشرف) لتهيئة NTAG 424 DNA:
+ * الهاتف يصبح "ماكينة" البطاقات بدل قارئ USB، والأوامر يبنيها www/js/ntag424-web.js.
  * يعمل فقط والتطبيق في الواجهة، ويتوقف تلقائياً عند الخروج منه.
  *
  * JS:
@@ -36,6 +39,9 @@ import java.util.Arrays;
  *   NfcReader.startScan() / stopScan()
  *   NfcReader.openSettings()
  *   addListener('tag', { uid, ndefText, techs, at })
+ *   isoConnect() → { uid }            // آخر بطاقة لُمست، تبقى على ظهر الهاتف
+ *   isoTransceive({ apdu: hex }) → { resp: hex }   // الرد مع SW
+ *   isoClose()
  */
 @CapacitorPlugin(name = "NfcReader")
 public class NfcReaderPlugin extends Plugin {
@@ -45,6 +51,8 @@ public class NfcReaderPlugin extends Plugin {
     private boolean scanning = false;
     private String lastUid = null;
     private long lastAt = 0;
+    private Tag lastTag = null;
+    private IsoDep iso = null;
 
     private NfcAdapter adapter() {
         Activity a = getActivity();
@@ -125,6 +133,7 @@ public class NfcReaderPlugin extends Plugin {
         if (uid.equals(lastUid) && now - lastAt < DEBOUNCE_MS) { lastAt = now; return; }
         lastUid = uid;
         lastAt = now;
+        lastTag = tag;
 
         JSObject data = new JSObject();
         data.put("uid", uid);
@@ -179,6 +188,63 @@ public class NfcReaderPlugin extends Plugin {
         return new String(p, 1 + langLen, p.length - 1 - langLen, utf16 ? StandardCharsets.UTF_16 : StandardCharsets.UTF_8).trim();
     }
 
+    /* ───────── أوامر مباشرة للبطاقة (تهيئة NTAG 424) ─────────
+       دوال الإضافة تعمل على خيط خلفي في Capacitor، فالانتظار هنا لا يجمّد الواجهة. */
+    @PluginMethod
+    public void isoConnect(PluginCall call) {
+        Tag tag = lastTag;
+        if (tag == null) { call.reject("قرّب البطاقة من الهاتف أولاً", "NO_TAG"); return; }
+        closeIso();
+        IsoDep d = IsoDep.get(tag);
+        if (d == null) { call.reject("هذه البطاقة لا تدعم أوامر ISO (ليست NTAG 424)", "NOT_ISODEP"); return; }
+        try {
+            d.connect();
+            d.setTimeout(3000);
+            iso = d;
+            JSObject ret = new JSObject();
+            ret.put("uid", toHex(tag.getId()));
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("تعذّر الاتصال بالبطاقة. ثبّتها على ظهر الهاتف وأعد المحاولة", "CONNECT_FAILED");
+        }
+    }
+
+    @PluginMethod
+    public void isoTransceive(PluginCall call) {
+        String hex = call.getString("apdu", "");
+        if (iso == null || !iso.isConnected()) { call.reject("انقطع الاتصال بالبطاقة", "NOT_CONNECTED"); return; }
+        if (hex == null || hex.length() < 8 || hex.length() > 520 || (hex.length() % 2) != 0 || !hex.matches("[0-9a-fA-F]+")) {
+            call.reject("أمر غير صالح", "BAD_APDU"); return;
+        }
+        try {
+            byte[] resp = iso.transceive(fromHex(hex));
+            JSObject ret = new JSObject();
+            ret.put("resp", toHex(resp));
+            call.resolve(ret);
+        } catch (Exception e) {
+            closeIso();
+            call.reject("انقطع الاتصال بالبطاقة أثناء الكتابة. لا تحرّكها حتى تظهر النتيجة", "TAG_LOST");
+        }
+    }
+
+    @PluginMethod
+    public void isoClose(PluginCall call) {
+        closeIso();
+        call.resolve();
+    }
+
+    private void closeIso() {
+        IsoDep d = iso;
+        iso = null;
+        if (d != null) { try { d.close(); } catch (Exception ignored) { } }
+    }
+
+    private static byte[] fromHex(String s) {
+        byte[] out = new byte[s.length() / 2];
+        for (int i = 0; i < out.length; i++) out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
+        return out;
+    }
+
     private static String toHex(byte[] bytes) {
         StringBuilder sb = new StringBuilder(bytes.length * 2);
         for (byte b : bytes) sb.append(String.format("%02X", b));
@@ -189,6 +255,7 @@ public class NfcReaderPlugin extends Plugin {
     @Override
     protected void handleOnPause() {
         super.handleOnPause();
+        closeIso();
         if (scanning) disableReader();
     }
 
