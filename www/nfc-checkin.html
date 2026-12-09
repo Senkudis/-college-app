@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <script>if(localStorage.getItem('darkMode')==='true' || (!localStorage.getItem('darkMode') && window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.setAttribute('data-theme', 'dark');}</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>تسجيل حضوري | كلية النصر التقنية</title>
+  <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
+  <style>
+    .ck-title { display:flex; align-items:center; gap:8px; margin:18px 2px 8px; font-size:.95rem; font-weight:800; color:var(--text-main); }
+    .ck-pin { display:flex; gap:8px; }
+    .ck-pin input { flex:1; min-width:0; min-height:52px; border-radius:12px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-main);
+      font-family:inherit; font-size:1.6rem; font-weight:800; letter-spacing:.3em; text-align:center; direction:ltr; font-variant-numeric:tabular-nums; }
+    .ck-pin input:focus { outline:none; border-color:var(--primary); }
+    .ck-result { display:none; margin-top:12px; border-radius:16px; padding:16px; align-items:center; gap:12px; }
+    .ck-result.show { display:flex; }
+    .ck-result i { font-size:2rem; }
+    .ck-result b { display:block; font-size:1.05rem; }
+    .ck-result span { font-size:.85rem; opacity:.9; }
+    .ck-result[data-tone="ok"] { color:#fff; background:var(--success); }
+    .ck-result[data-tone="dup"] { color:var(--primary-text); background:var(--primary-light); }
+    .ck-result[data-tone="bad"] { color:#fff; background:var(--danger); }
+    .ck-cam { position:fixed; inset:0; z-index:3000; background:#000; display:none; flex-direction:column; }
+    .ck-cam.show { display:flex; }
+    .ck-cam video { flex:1; width:100%; object-fit:cover; }
+    .ck-cam .ck-frame { position:absolute; top:50%; left:50%; width:min(70vw, 300px); aspect-ratio:1; transform:translate(-50%, -55%); border:3px solid #fff; border-radius:20px; box-shadow:0 0 0 100vmax rgba(0,0,0,.45); pointer-events:none; }
+    .ck-cam-bar { position:absolute; bottom:0; left:0; right:0; padding:18px 18px calc(18px + env(safe-area-inset-bottom)); text-align:center; color:#fff; }
+    .ck-cam-bar p { margin:0 0 12px; font-size:.9rem; }
+    .ck-card { display:flex; align-items:center; gap:14px; }
+    .ck-card-ic { width:52px; height:52px; border-radius:14px; display:grid; place-items:center; font-size:1.6rem; color:var(--primary); background:var(--primary-light); flex-shrink:0; }
+    .ck-hidden { display:none !important; }
+  </style>
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+
+<header class="main-header">
+  <div class="header-brand">
+    <img src="/assets/logo.png" class="header-logo" alt="شعار كلية النصر التقنية - جامعة النصر التقنية">
+    <div class="header-title-group">
+      <strong>كلية النصر التقنية</strong>
+      <small>النظام الجامعي المتكامل</small>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn-icon" onclick="CBS.toggleDark()" title="الوضع الليلي" aria-label="تبديل الوضع الليلي"><i class="ri-moon-line" id="themeIcon"></i></button>
+    <button class="btn-icon" onclick="CBS.goHome()" title="الرئيسية" aria-label="الرئيسية"><i class="ri-home-4-line"></i></button>
+  </div>
+</header>
+
+<div class="page-content">
+  <div class="welcome-banner" style="--page-accent:#0e7490">
+    <div class="welcome-banner-icon-wrap"><i class="ri-qr-scan-2-line welcome-banner-icon"></i></div>
+    <div class="welcome-banner-body">
+      <h2>تسجيل حضوري</h2>
+      <p>امسح رمز الدكتور أو اكتب الرقم الظاهر على شاشته</p>
+    </div>
+  </div>
+
+  <div id="flagOff" class="ck-hidden"></div>
+
+  <div id="mainView" class="ck-hidden">
+    <div class="ui-card">
+      <button type="button" class="ui-primary" id="scanBtn" style="width:100%;min-height:52px;font-size:1rem" onclick="openCamera()"><i class="ri-qr-scan-2-line"></i> مسح رمز الحضور</button>
+      <div style="text-align:center;color:var(--text-muted);font-size:.82rem;margin:12px 0 8px">أو اكتب الرقم المكوّن من 6 خانات</div>
+      <form class="ck-pin" onsubmit="event.preventDefault();submitPin()">
+        <input id="pinInput" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000" aria-label="رمز الحضور">
+        <button type="submit" class="ui-primary" aria-label="تسجيل"><i class="ri-check-line"></i></button>
+      </form>
+      <div class="ck-result" id="result" role="status" aria-live="assertive"><i></i><div><b></b><span></span></div></div>
+    </div>
+
+    <div class="ck-title"><i class="ri-broadcast-line"></i> جلسات حضور مفتوحة الآن</div>
+    <div class="hm-list" id="openList"></div>
+
+    <div class="ck-title"><i class="ri-bank-card-line"></i> بطاقتي الجامعية</div>
+    <div class="ui-card" id="cardBox"></div>
+
+    <a class="ui-act" href="/attendance-history.html" style="width:100%;margin-top:14px;justify-content:center"><i class="ri-history-line"></i> سجل حضوري الكامل</a>
+  </div>
+</div>
+
+<div class="ck-cam" id="cam" role="dialog" aria-modal="true" aria-label="مسح رمز الحضور">
+  <video id="camVideo" playsinline muted></video>
+  <div class="ck-frame"></div>
+  <div class="ck-cam-bar">
+    <p id="camText">وجّه الكاميرا إلى رمز QR على شاشة الدكتور</p>
+    <button type="button" class="ui-act" style="background:#fff;color:#0f172a" onclick="closeCamera()"><i class="ri-close-line"></i> إغلاق</button>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+<footer class="main-footer">
+  جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
+</footer>
+
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
+<script src="/js/nfc-reader.js?v=2026120801"></script>
+<script>
+  CBS.init({ requireRoles: ['student', 'leader'] });
+
+  const esc = (s) => CBS.escapeHTML(String(s ?? ''));
+  const $ = (id) => document.getElementById(id);
+  const show = (id, on) => $(id).classList.toggle('ck-hidden', !on);
+  const REASON = {
+    not_enrolled: 'لست مسجلاً في هذه المادة', session_closed: 'انتهى وقت تسجيل الحضور', inactive_account: 'حسابك غير نشط',
+    duplicate: 'حضورك مسجل مسبقاً'
+  };
+  const eventId = () => 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+  function result(tone, title, text) {
+    const el = $('result');
+    el.dataset.tone = tone;
+    el.querySelector('i').className = { ok: 'ri-checkbox-circle-fill', dup: 'ri-repeat-line', bad: 'ri-close-circle-fill' }[tone];
+    el.querySelector('b').textContent = title;
+    el.querySelector('span').textContent = text || '';
+    el.classList.add('show');
+    try { navigator.vibrate && navigator.vibrate(tone === 'bad' ? [80, 60, 80] : 40); } catch { /* ignore */ }
+  }
+
+  let busy = false;
+  async function checkin(body) {
+    if (busy) return;
+    busy = true;
+    try {
+      const res = await CBS.apiPost('/api/nfc/checkin', { ...body, client_event_id: eventId() });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) { result('bad', 'لم يُسجَّل', j.message || 'تعذّر الاتصال'); return; }
+      const r = j.data;
+      if (r.result === 'accepted') result('ok', 'تم تسجيل حضورك', r.subject || '');
+      else if (r.result === 'duplicate') result('dup', 'حضورك مسجل مسبقاً', r.subject || '');
+      else result('bad', 'لم يُسجَّل', REASON[r.reason] || r.message);
+      loadOpen();
+    } finally { busy = false; }
+  }
+
+  function submitPin() {
+    const pin = $('pinInput').value.replace(/\D/g, '');
+    if (pin.length !== 6) { result('bad', 'الرمز 6 أرقام', 'اكتب الرقم كما يظهر على شاشة الدكتور'); return; }
+    checkin({ pin });
+    $('pinInput').value = '';
+  }
+  $('pinInput').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/[^\d٠-٩]/g, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).slice(0, 6);
+    if (e.target.value.length === 6) submitPin();
+  });
+
+  function codeFrom(text) {
+    const m = /NS1\.[a-f0-9]{24}\.\d+\.[A-Za-z0-9_-]{16}/.exec(String(text || ''));
+    return m ? m[0] : null;
+  }
+
+  /* ===== الكاميرا: BarcodeDetector المدمج (بلا مكتبات) ===== */
+  let stream = null, scanTimer = null;
+  async function openCamera() {
+    if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+      result('bad', 'الماسح غير مدعوم هنا', 'اكتب الرقم المكوّن من 6 خانات بدلاً من ذلك، أو امسح الرمز بكاميرا الهاتف.');
+      $('pinInput').focus();
+      return;
+    }
+    try {
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      const video = $('camVideo');
+      video.srcObject = stream;
+      await video.play();
+      $('cam').classList.add('show');
+      scanTimer = setInterval(async () => {
+        try {
+          const codes = await detector.detect(video);
+          for (const c of codes) {
+            const code = codeFrom(c.rawValue);
+            if (code) { closeCamera(); checkin({ code }); return; }
+          }
+        } catch { /* إطار غير جاهز */ }
+      }, 300);
+    } catch (e) {
+      closeCamera();
+      result('bad', 'تعذّر فتح الكاميرا', 'اسمح للتطبيق باستخدام الكاميرا، أو اكتب الرقم المكوّن من 6 خانات.');
+    }
+  }
+  function closeCamera() {
+    clearInterval(scanTimer); scanTimer = null;
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    $('cam').classList.remove('show');
+  }
+
+  async function loadOpen() {
+    const host = $('openList');
+    try {
+      const res = await CBS.apiGet('/api/nfc/me/open-sessions');
+      const j = await res.json();
+      const list = j.data || [];
+      if (!list.length) { host.innerHTML = CBS.emptyState({ title: 'لا توجد جلسة مفتوحة', text: 'تظهر هنا عندما يفتح الدكتور جلسة حضور لمادتك.', icon: 'ri-time-line' }); return; }
+      host.innerHTML = list.map(s => `<div class="hm-row"><span class="hm-ic"><i class="ri-book-2-line"></i></span>
+        <div class="hm-row-body"><div class="hm-row-title">${esc(s.subject)}</div><div class="hm-row-meta">حتى ${new Date(s.closesAt).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</div></div>
+        <span class="hm-chip" data-tone="${s.checkedIn ? 'success' : 'warning'}">${s.checkedIn ? 'مسجل' : 'لم تسجل بعد'}</span></div>`).join('');
+    } catch { host.innerHTML = ''; }
+  }
+
+  async function loadCard() {
+    const box = $('cardBox');
+    try {
+      const res = await CBS.apiGet('/api/nfc/me/card');
+      const j = await res.json();
+      const c = j.data?.card;
+      if (!c) { box.innerHTML = `<div class="ck-card"><span class="ck-card-ic"><i class="ri-bank-card-line"></i></span><div style="color:var(--text-muted);font-size:.9rem;line-height:1.8">لم تُربط بطاقة جامعية بحسابك بعد. راجع الإدارة لتفعيلها.</div></div>`; return; }
+      const ST = { active: ['نشطة', 'success'], suspended: ['موقوفة', 'danger'], lost: ['مفقودة', 'danger'], expired: ['منتهية', 'warning'] };
+      const st = ST[c.status] || [c.status, ''];
+      box.innerHTML = `<div class="ck-card"><span class="ck-card-ic"><i class="ri-bank-card-line"></i></span>
+        <div style="flex:1;min-width:0"><div style="font-weight:800;color:var(--text-main)">بطاقة تنتهي بـ <bdi dir="ltr" style="unicode-bidi:isolate">${esc(c.uidSuffix)}</bdi></div>
+        <div style="font-size:.8rem;color:var(--text-muted);margin-top:3px">${c.expiresAt ? 'صالحة حتى ' + new Date(c.expiresAt).toLocaleDateString('ar-EG-u-nu-latn') : 'بلا تاريخ انتهاء'}</div></div>
+        <span class="hm-chip" data-tone="${st[1]}">${st[0]}</span></div>
+        ${c.status === 'active' ? '<button type="button" class="ui-act" style="width:100%;margin-top:12px;color:var(--danger)" onclick="reportLost()"><i class="ri-error-warning-line"></i> الإبلاغ عن فقدان البطاقة</button>' : ''}`;
+    } catch { box.innerHTML = ''; }
+  }
+
+  async function reportLost() {
+    if (!confirm('إيقاف بطاقتك فوراً؟ لن تُقبل في الحضور حتى تستلم بطاقة بديلة من الإدارة.')) return;
+    const res = await CBS.apiPost('/api/nfc/me/card/report-lost', {});
+    const j = await res.json().catch(() => ({}));
+    CBS.toast(j.message || (res.ok ? 'تم' : 'تعذّر'), '', res.ok ? 'success' : 'error');
+    loadCard();
+  }
+
+  (async () => {
+    if (!(await CBSNfc.serverEnabled({ fresh: true }))) {
+      $('flagOff').innerHTML = CBS.emptyState({ title: 'الميزة غير مفعّلة', text: 'تسجيل الحضور بالبطاقة غير متاح حالياً.', icon: 'ri-qr-scan-2-line' });
+      show('flagOff', true);
+      return;
+    }
+    show('mainView', true);
+    loadOpen(); loadCard();
+    setInterval(() => { if (!document.hidden) loadOpen(); }, 20000);
+    // مسح الرمز بكاميرا الهاتف يفتح هذه الصفحة والرمز في الرابط
+    const code = codeFrom(location.hash);
+    if (code) { history.replaceState(null, '', location.pathname); checkin({ code }); }
+  })();
+</script>
+</body>
+</html>

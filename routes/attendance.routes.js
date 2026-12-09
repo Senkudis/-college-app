@@ -3,11 +3,12 @@ const mongoose = require("mongoose");
 const Attendance = require("../models/Attendance");
 const User = require("../models/User");
 const Subject = require("../models/Subject");
-const Notification = require("../models/Notification");
 const auth = require("../middleware/auth.middleware");
 const role = require("../middleware/role.middleware");
 const { verifySubjectAccess } = require("../middleware/ownership.middleware");
 const { success, fail, notFound, serverError } = require("../utils/response");
+const { notifyLowAttendance } = require("../utils/attendanceAlerts");
+const excuses = require("../utils/attendanceExcuses");
 
 function canAccessSubject(user, subject) {
   if (!subject) return false;
@@ -138,11 +139,13 @@ router.post("/", auth, role("dean", "doctor", "leader", "admin"), verifySubjectA
     for (const entry of students) {
       const sid = String(entry?.student || entry?.studentId || "");
       if (!mongoose.Types.ObjectId.isValid(sid) || seen.has(sid) || !allowedStudents.has(sid)) continue;
-      if (!["present", "absent"].includes(entry.status)) {
+      // "بعذر" لا يُرصد يدوياً: يُعاد غائباً ثم تطبّقه الأعذار المعتمدة بعد الحفظ
+      const st = entry.status === "excused" ? "absent" : entry.status;
+      if (!["present", "absent"].includes(st)) {
         return fail(res, "حالة الحضور يجب أن تكون حاضر أو غائب", 400);
       }
       seen.add(sid);
-      cleanStudents.push({ student: sid, status: entry.status });
+      cleanStudents.push({ student: sid, status: st });
     }
     if (!cleanStudents.length) {
       return fail(res, "لا يوجد طلاب صالحون في قائمة الحضور لهذه المادة", 400);
@@ -155,12 +158,16 @@ router.post("/", auth, role("dean", "doctor", "leader", "admin"), verifySubjectA
     const previous = await Attendance.findOne({ subject, date }).select("students").lean();
     req.previouslyAbsent = new Set((previous?.students || []).filter(s => s.status === "absent").map(s => String(s.student)));
 
-    const attendance = await Attendance.findOneAndUpdate(
+    let attendance = await Attendance.findOneAndUpdate(
       { subject, date },
       { students: cleanStudents, recordedBy: req.user.id },
       { upsert: true, returnDocument: 'after', runValidators: true }
     );
-    req.body.students = cleanStudents;
+    // الأعذار المعتمدة تغلب "غائب" (ولا تمسّ "حاضر") — والمعذور لا يُنذَر
+    if (await excuses.applyToRecord(subject, date)) {
+      attendance = await Attendance.findOne({ subject, date });
+    }
+    req.body.students = (attendance?.students || cleanStudents).map(s => ({ student: String(s.student), status: s.status }));
     res.json(attendance);
   } catch (err) {
     return serverError(res, err, "تسجيل الحضور");
@@ -179,47 +186,7 @@ router.post("/", auth, role("dean", "doctor", "leader", "admin"), verifySubjectA
       .filter(id => !req.previouslyAbsent?.has(id));
 
     if (absentStudentIds.length > 0) {
-      const io = req.app?.get('io');
-      // نحسب نسبة الحضور لكل طالب غائب ونرسل إشعاراً إذا تجاوز الغياب 25%
-      for (const studentId of absentStudentIds) {
-        try {
-          const allRecords = await Attendance.find({ 'students.student': studentId }).lean();
-          let total = 0, present = 0;
-          for (const rec of allRecords) {
-            const entry = rec.students?.find(s => s.student && s.student.toString() === studentId);
-            total++;
-            if (entry && (entry.status === 'present' || entry.status === 'late')) present++;
-          }
-          if (total === 0) continue;
-          const rate = Math.round((present / total) * 100);
-          const absenceRate = 100 - rate;
-
-          // نرسل إشعاراً إذا تجاوز الغياب 25% (أي الحضور أقل من 75%)
-          if (rate < 75) {
-            const isWarning = rate < 60; // خطر حرج أقل من 60%
-            const notif = await Notification.create({
-              title: isWarning ? 'تحذير: نسبة غياب حرجة' : 'تنبيه: نسبة حضور منخفضة',
-              message: `نسبة حضورك الحالية هي ${rate}% (غياب ${absenceRate}%). الحد الأدنى المطلوب 75%. يرجى الالتزام بتسجيل الحضور.`,
-              type: isWarning ? 'normal' : 'normal',
-              target: 'custom',
-              recipients: [studentId],
-              createdBy: null
-            });
-            if (io) {
-              io.to(`user:${studentId}`).emit('notification:new', {
-                _id: notif._id,
-                title: notif.title,
-                message: notif.message,
-                type: notif.type,
-                createdAt: notif.createdAt
-              });
-            }
-          }
-        } catch (notifErr) {
-          // لا نفشل بسبب خطأ إشعار فردي
-          console.error('[Attendance] فشل إشعار الغياب:', notifErr.message);
-        }
-      }
+      await notifyLowAttendance(req.app?.get('io'), absentStudentIds);
     }
   } catch (err) {
     // الرد أُرسل بالفعل — نسجّل فقط ولا نحاول الرد ثانية
@@ -295,6 +262,7 @@ router.get("/summary/:studentId", auth, async (req, res) => {
 
     let totalSessions = 0;
     let presentCount = 0;
+    let excusedCount = 0;
     const bySubject = {};
 
     for (const record of records) {
@@ -304,8 +272,10 @@ router.get("/summary/:studentId", auth, async (req, res) => {
       const subjectName = record.subject?.name || "غير محدد";
 
       if (!bySubject[subjectId]) {
-        bySubject[subjectId] = { name: subjectName, total: 0, present: 0 };
+        bySubject[subjectId] = { name: subjectName, total: 0, present: 0, excused: 0 };
       }
+      // الحصة المعذورة لا تُحسب في المقام
+      if (status === "excused") { bySubject[subjectId].excused++; excusedCount++; continue; }
       bySubject[subjectId].total++;
       totalSessions++;
       if (status === "present") {
@@ -328,6 +298,7 @@ router.get("/summary/:studentId", auth, async (req, res) => {
       totalSessions,
       presentCount,
       absentCount: totalSessions - presentCount,
+      excusedCount,
       overallRate,
       isAtRisk,
       threshold: 75,
@@ -388,6 +359,7 @@ router.get("/batch-report", auth, role("dean", "doctor", "leader", "admin"), asy
         if (!entry || !entry.student) continue;
         const sid = entry.student.toString();
         if (!statsMap[sid]) continue;
+        if (entry.status === "excused") continue;
         statsMap[sid].total++;
         if (entry.status === "present") statsMap[sid].present++;
       }
@@ -417,6 +389,69 @@ router.get("/batch-report", auth, role("dean", "doctor", "leader", "admin"), asy
     });
   } catch (err) {
     serverError(res, err, "جلب تقرير الحضور");
+  }
+});
+
+/* نسب الحضور الحية لمادة واحدة — شاشة الدكتور.
+   المصدر الوحيد هو سجل Attendance الرسمي (الرصد اليدوي + جلسات NFC المعتمدة).
+   جلسات NFC غير المعتمدة لا تدخل النسبة بعد، فنعيد عددها ليظهر تنبيه للدكتور
+   بدل أن يظن أن النسبة ناقصة أو خاطئة. والحصص المعذورة خارج المقام. */
+const RATE_RED = 75, RATE_AMBER = 85;
+router.get("/subject-rates", auth, role("dean", "doctor", "leader", "admin"), verifySubjectAccess, async (req, res) => {
+  try {
+    const subject = req.subject;
+    const subjectId = String(subject._id);
+    const batches = (subject.batches || []).map(String);
+    const [students, records, subjectDoc] = await Promise.all([
+      User.find({ roles: { $in: ["student", "leader"] }, isActive: true, ...(batches.length ? { batch: { $in: batches } } : {}) })
+        .select("name studentId batch").populate("batch", "name").lean(),
+      Attendance.find({ subject: subjectId }).select("date students updatedAt").lean(),
+      require("../models/Subject").findById(subjectId).select("name").lean()
+    ]);
+    records.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const recent = records.slice(-8);
+    const NfcSession = require("../models/NfcSession");
+    const pendingNfc = (await NfcSession.find({ subject: subjectId, status: { $in: ["open", "closed"] } }).select("date status").lean())
+      .map(s => ({ date: s.date, status: s.status }));
+
+    const rows = students.map(st => {
+      const id = String(st._id);
+      let present = 0, absent = 0, excused = 0;
+      const last = [];
+      for (const rec of records) {
+        const e = (rec.students || []).find(x => String(x.student) === id);
+        const status = e ? e.status : null; // null = لم يكن مسجلاً يومها (طالب أُضيف لاحقاً)
+        if (status === "present") present++;
+        else if (status === "excused") excused++;
+        else if (status === "absent") absent++;
+        if (recent.includes(rec)) last.push(status || "none");
+      }
+      const counted = present + absent;
+      const rate = counted ? Math.round((present / counted) * 100) : null;
+      return {
+        _id: id, name: st.name, studentId: st.studentId || "", batch: st.batch?.name || "",
+        present, absent, excused, counted, rate,
+        level: rate === null ? "none" : rate < RATE_RED ? "danger" : rate < RATE_AMBER ? "warning" : "ok",
+        last
+      };
+    }).sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101) || a.name.localeCompare(b.name, "ar"));
+
+    const rated = rows.filter(r => r.rate !== null);
+    return success(res, {
+      subject: { _id: subjectId, name: subjectDoc?.name || "" },
+      sessions: records.length,
+      lastSessionDate: records.length ? records[records.length - 1].date : null,
+      recentDates: recent.map(r => r.date),
+      thresholds: { red: RATE_RED, amber: RATE_AMBER },
+      average: rated.length ? Math.round(rated.reduce((s, r) => s + r.rate, 0) / rated.length) : null,
+      atRisk: rows.filter(r => r.level === "danger").length,
+      warning: rows.filter(r => r.level === "warning").length,
+      pendingNfc,
+      students: rows,
+      generatedAt: new Date()
+    });
+  } catch (err) {
+    return serverError(res, err, "نسب حضور المادة");
   }
 });
 

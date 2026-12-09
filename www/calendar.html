@@ -9,9 +9,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Al-Nasr CBS">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
   <style>
     :root {
@@ -386,9 +386,9 @@
   </div>
 
   <div class="ui-month">
-    <button type="button" class="ui-icon-btn" onclick="changeMonth(-1)" aria-label="الشهر السابق" title="الشهر السابق"><i class="ri-arrow-right-s-line"></i></button>
+    <button type="button" class="ui-icon-btn" id="calPrevBtn" onclick="changeMonth(-1)" aria-label="الشهر السابق" title="الشهر السابق"><i class="ri-arrow-right-s-line"></i></button>
     <div id="monthLabel" class="ui-month-title">جاري التحميل...</div>
-    <button type="button" class="ui-icon-btn" onclick="changeMonth(1)" aria-label="الشهر التالي" title="الشهر التالي"><i class="ri-arrow-left-s-line"></i></button>
+    <button type="button" class="ui-icon-btn" id="calNextBtn" onclick="changeMonth(1)" aria-label="الشهر التالي" title="الشهر التالي"><i class="ri-arrow-left-s-line"></i></button>
     <button type="button" class="ui-chip" onclick="goToToday()">اليوم</button>
   </div>
 
@@ -485,8 +485,8 @@
   حقوق النشر &copy; <span id="year"></span> جامعة النصر التقنية
 </footer>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
 <script>
   CBS.init();
   document.getElementById('year').textContent = new Date().getFullYear();
@@ -507,14 +507,23 @@
 
   function updateMonthLabel() {
     const months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    // العرض الأسبوعي يكتب مدى الأسبوع بنفسه (renderWeeklyTimetable) بعد التحميل
+    if (typeof currentViewMode !== 'undefined' && currentViewMode === 'week') return;
+    const text = `${months[currentDate.getMonth()]} ${currentDate.getFullYear()}`;
     document.getElementById('monthLabel').innerHTML = `
       <i class="ri-calendar-2-line" style="color:var(--primary);"></i>
-      ${months[currentDate.getMonth()]} ${currentDate.getFullYear()}
+      ${text}
     `;
   }
 
+  /* في العرض الأسبوعي الخطوة أسبوع — كانت شهراً كاملاً فيقفز الجدول
+     أربعة أسابيع بزر اسمه "التالي". */
   function changeMonth(delta) {
-    currentDate.setMonth(currentDate.getMonth() + delta);
+    if (typeof currentViewMode !== 'undefined' && currentViewMode === 'week') {
+      currentDate.setDate(currentDate.getDate() + 7 * delta);
+    } else {
+      currentDate.setMonth(currentDate.getMonth() + delta);
+    }
     updateMonthLabel();
     loadEvents();
   }
@@ -563,6 +572,13 @@
     currentViewMode = mode;
     document.getElementById('btnMonthView').classList.toggle('active', mode === 'month');
     document.getElementById('btnWeekView').classList.toggle('active', mode === 'week');
+    // في العرض الأسبوعي تتنقل الأزرار أسبوعاً — التسمية تتبع العرض (وقارئ الشاشة كذلك)
+    const unit = mode === 'week' ? 'الأسبوع' : 'الشهر';
+    [['calPrevBtn', `${unit} السابق`], ['calNextBtn', `${unit} التالي`]].forEach(([id, label]) => {
+      const b = document.getElementById(id);
+      if (b) { b.title = label; b.setAttribute('aria-label', label); }
+    });
+    updateMonthLabel();
     
     document.getElementById('calFilters').style.display = (mode === 'month') ? 'flex' : 'none';
     document.getElementById('eventsContainer').style.display = 'none';

@@ -33,7 +33,7 @@ const userSchema = new mongoose.Schema({
   
   roles: {
     type: [String],
-    enum: ["student", "leader", "doctor", "dean", "admin"],
+    enum: ["student", "leader", "doctor", "dean", "admin", "gate"],
     default: ["student"]
   },
   
@@ -132,6 +132,16 @@ const userSchema = new mongoose.Schema({
     ref: "Batch"
   }],
 
+  /* الرقم الجامعي — اختياري. كانت بطاقة الهوية تعرض user.studentId والحقل
+     غير معرّف في المخطط فلا يُحفظ أبداً. يُستخدم أيضاً لربط بطاقات NFC
+     بالطلاب عند الاستيراد. بلا قيمة افتراضية: الحسابات القديمة لا تتغير. */
+  studentId: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    maxlength: 30
+  },
+
   // FCM Tokens للإشعارات (تطبيق أندرويد الأصلي)
   fcmTokens: [{
     type: String
@@ -193,6 +203,21 @@ const userSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: "User"
   }],
+
+  // صورة الهوية للبوابة والحضور (يرفعها العميد فقط؛ الملف في uploads/photos الخاص)
+  photoAt: {
+    type: Date,
+    default: null
+  },
+
+  /* طلب حذف الحساب: ينتظر موافقة العميد/المسؤول، ويُنفَّذ تلقائياً بعد
+     المهلة إن لم يُتخذ قرار (utils/accountDeletion.js). */
+  deletionRequest: {
+    requestedAt: { type: Date, default: null },
+    reason: { type: String, default: "", maxlength: 500 },
+    rejectedAt: { type: Date, default: null },
+    rejectReason: { type: String, default: "", maxlength: 500 }
+  },
 
   // Soft delete
   deletedAt: {
@@ -490,5 +515,7 @@ userSchema.statics.cleanupExpiredCodes = async function() {
 
 userSchema.index({ roles: 1, isActive: 1 });
 userSchema.index({ batch: 1 });
+// فريد لمن لديه رقم فقط — الحسابات بلا رقم جامعي (الأغلبية) لا تتعارض
+userSchema.index({ studentId: 1 }, { unique: true, partialFilterExpression: { studentId: { $type: "string" } } });
 
 module.exports = mongoose.model("User", userSchema);

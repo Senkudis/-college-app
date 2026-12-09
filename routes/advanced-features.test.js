@@ -278,17 +278,50 @@ test.describe("System Health & API Docs", () => {
     const r = await apiCall("/health");
     assert.strictEqual(r.status, 200);
     assert.strictEqual(r.data.status, "ok");
-    assert.strictEqual(typeof r.data.uptime, "number", "uptime should be a number");
+    assert.strictEqual(r.data.uptime, undefined, "uptime must not be public");
     assert.ok(r.data.timestamp, "timestamp should exist");
   });
 
-  test("GET /api - فحص توثيق الـ API", async () => {
+  test("GET /api - خريطة المسارات لم تعد عامة", async () => {
     const r = await apiCall("/api");
+    assert.strictEqual(r.status, 404);
+    assert.strictEqual(r.data.auth, undefined);
+  });
+
+  test("/__node/ (من .htaccess): ملفات المصدر 404 والرفع الخاص يحتاج دخولاً", async () => {
+    const src = await apiCall("/__node/server.js");
+    assert.strictEqual(src.status, 404);
+    const pkg = await apiCall("/__node/package.json");
+    assert.strictEqual(pkg.status, 404);
+    const priv = await apiCall("/__node/uploads/submissions/x.pdf");
+    assert.strictEqual(priv.status, 401);
+    const rec = await apiCall("/__node/uploads/receipts/x.png");
+    assert.strictEqual(rec.status, 401);
+    const photo = await apiCall("/__node/uploads/photos/x.jpg");
+    assert.strictEqual(photo.status, 404);
+  });
+
+  test("دفعة APPREVIEW لا تظهر في قائمة التسجيل العامة", async () => {
+    const Batch = mongoose.model("Batch");
+    await Batch.create({ name: "مراجعة المتجر", code: "APPREVIEW", status: "active" });
+    const r = await apiCall("/api/batches/public/list");
     assert.strictEqual(r.status, 200);
-    assert.ok(r.data.success, "should return success");
-    assert.ok(r.data.auth, "should include auth endpoints");
-    assert.ok(r.data.financials, "should include financials endpoints");
-    assert.ok(r.data.notifications, "should include notifications endpoints");
+    assert.ok(Array.isArray(r.data.batches));
+    assert.ok(!r.data.batches.some(b => b.code === "APPREVIEW"));
+  });
+
+  test("CORS: أصل غير مسموح يُرفض بـ403 لا 500", async () => {
+    const r = await apiCall("/api/system/health", { headers: { Origin: "https://evil.example" } });
+    assert.strictEqual(r.status, 403);
+  });
+
+  test("GET /api/system/health - الحالة فقط", async () => {
+    const r = await apiCall("/api/system/health");
+    assert.ok(r.data.status);
+    assert.ok(r.data.bootId);
+    assert.strictEqual(r.data.memory, undefined);
+    assert.strictEqual(r.data.environment, undefined);
+    assert.strictEqual(r.data.uptime, undefined);
   });
 
   test("GET /nonexistent-route - 404 لمسار HTML غير موجود", async () => {

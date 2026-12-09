@@ -28,6 +28,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativePdfPlugin.class);
         // مزامنة شريط الحالة مع سمة التطبيق (نهاري/ليلي)
         registerPlugin(SystemBarsPlugin.class);
+        // قارئ بطاقات NFC للحضور بالبطاقة (ميزة تجريبية)
+        registerPlugin(NfcReaderPlugin.class);
 
         /* ترتيب مهم: EdgeToEdge.enable() كان يُستدعى قبل super.onCreate()، وهو
            يلمس getWindow() فتُبنى نافذة النشاط بالثيم السائد آنذاك — قبل أن

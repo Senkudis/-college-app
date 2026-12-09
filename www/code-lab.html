@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>مختبر البرمجة السحابي | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
   <style>
     /* إخفاء زر كيدي العائم العام وشريط التنقل السفلي في صفحة المختبر */
     /* لأن المختبر عنده شريطه الخاص .lab-mobile-dock */
@@ -1328,10 +1328,10 @@ JOIN Grades g ON s.student_id = g.student_id;</pre>
 </div>
 
 <div id="toast-container"></div>
-<div id="autosaveBadge" class="lab-autosave-badge">✓ محفوظ تلقائياً</div>
+<div id="autosaveBadge" class="lab-autosave-badge"><i class="ri-check-line" aria-hidden="true"></i> محفوظ تلقائياً</div>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
 <script>
   CBS.init({ requireAuth: true });
 
@@ -1960,7 +1960,7 @@ ORDER BY g.score DESC;`
   }
 
   function clogAppend(text, type = 'log') {
-    const iconMap = { log: '›', info: 'ℹ', warn: '⚠', error: '✕', success: '✔', system: '⋯' };
+    const iconMap = { log: '›', info: '<i class="ri-information-line"></i>', warn: '<i class="ri-error-warning-line"></i>', error: '<i class="ri-close-circle-line"></i>', success: '<i class="ri-checkbox-circle-line"></i>', system: '⋯' };
     const out = document.getElementById('terminalOutput');
     // تقسيم على الأسطر
     const lines = String(text).split('\n');
@@ -1982,7 +1982,11 @@ ORDER BY g.score DESC;`
     const bar = document.getElementById('consoleStatusBar');
     const st  = document.getElementById('consoleStatusText');
     if (bar) bar.className = `clog-status-bar status-${state}`;
-    if (st)  st.textContent = text;
+    if (!st) return;
+    // أيقونة الحالة من مكتبة الأيقونات بدل رموز الصح والخطأ النصية (لا رموز تعبيرية في الواجهة)
+    const clean = String(text).replace(/^[✓✔✕✖]\s*/, '');
+    const icon = state === 'ok' ? 'ri-checkbox-circle-line' : state === 'err' ? 'ri-close-circle-line' : '';
+    st.innerHTML = (icon ? `<i class="${icon}" aria-hidden="true"></i> ` : '') + CBS.escapeHTML(clean);
   }
 
   function clogSqlTable(result) {
@@ -2055,19 +2059,19 @@ ORDER BY g.score DESC;`
         if (res.timeout) {
           clogAppend('تجاوز الكود الحد الزمني المسموح (3.5 ثوانٍ) — تحقق من الحلقات التكرارية اللانهائية (Infinite Loops مثل while(true))', 'error');
           setRunStatus('تجاوز الزمن', 'var(--lab-danger)');
-          clogSetStatus('✕ حلقة تكرار لانهائية (Infinite Loop)', 'err');
+          clogSetStatus('حلقة تكرار لانهائية (Infinite Loop)', 'err');
           CBS.haptic('error');
         } else if (!res.ok) {
           clogAppend(`Runtime Error: ${res.error}`, 'error');
           if (res.stack) clogAppend(res.stack.split('\n').slice(1, 3).join('\n'), 'error');
           setRunStatus('خطأ برمجي', 'var(--lab-danger)');
-          clogSetStatus('✕ خطأ برمجي', 'err');
+          clogSetStatus('خطأ برمجي', 'err');
           CBS.haptic('error');
         } else {
           const ms = Math.round(performance.now() - t0);
           if (_consoleRawLines.length === 0) clogAppend('تنفيذ سليم — لا توجد مخرجات console.log', 'system');
-          setRunStatus(`${ms} ms`, 'var(--lab-success)');
-          clogSetStatus(`✔ تم التنفيذ في ${ms} ms`, 'ok');
+          setRunStatus(`${ms} مللي ثانية`, 'var(--lab-success)');
+          clogSetStatus(`تم التنفيذ في ${ms} مللي ثانية`, 'ok');
           CBS.haptic('success');
         }
 
@@ -2093,14 +2097,14 @@ ORDER BY g.score DESC;`
           } else {
             clogAppend('تنفيذ سليم — لا توجد مخرجات print', 'system');
           }
-          setRunStatus(`${ms} ms`, 'var(--lab-success)');
-          clogSetStatus(`✔ تم التنفيذ في ${ms} ms`, 'ok');
+          setRunStatus(`${ms} مللي ثانية`, 'var(--lab-success)');
+          clogSetStatus(`تم التنفيذ في ${ms} مللي ثانية`, 'ok');
           CBS.haptic('success');
         } catch (err) {
           if (buffer.trim()) buffer.trim().split('\n').forEach(l => clogAppend(l, 'log'));
           clogAppend(String(err.message || err), 'error');
           setRunStatus('خطأ برمجي', 'var(--lab-danger)');
-          clogSetStatus('✕ خطأ برمجي', 'err');
+          clogSetStatus('خطأ برمجي', 'err');
           CBS.haptic('error');
         }
 
@@ -2114,21 +2118,21 @@ ORDER BY g.score DESC;`
         if (r.compile_output) {
           r.compile_output.trim().split('\n').forEach(l => clogAppend(l, 'error'));
           setRunStatus('خطأ في الترجمة', 'var(--lab-danger)');
-          clogSetStatus('✕ خطأ في الترجمة', 'err');
+          clogSetStatus('خطأ في الترجمة', 'err');
           CBS.haptic('error');
         } else if (statusText && statusText !== 'Accepted') {
           const combined = ((r.stdout || '') + (r.stderr || '')).trim();
           if (combined) combined.split('\n').forEach(l => clogAppend(l, 'error'));
           else clogAppend(statusText, 'error');
           setRunStatus(statusText, 'var(--lab-danger)');
-          clogSetStatus(`✕ ${statusText}`, 'err');
+          clogSetStatus(`${statusText}`, 'err');
           CBS.haptic('error');
         } else {
           const combined = ((r.stdout || '') + (r.stderr || '')).trim();
           if (combined) combined.split('\n').forEach(l => clogAppend(l, 'log'));
           else clogAppend('تنفيذ سليم — لا توجد مخرجات cout', 'system');
-          setRunStatus(`${ms} ms`, 'var(--lab-success)');
-          clogSetStatus(`✔ تم التنفيذ في ${ms} ms`, 'ok');
+          setRunStatus(`${ms} مللي ثانية`, 'var(--lab-success)');
+          clogSetStatus(`تم التنفيذ في ${ms} مللي ثانية`, 'ok');
           CBS.haptic('success');
         }
 
@@ -2145,13 +2149,13 @@ ORDER BY g.score DESC;`
           } else {
             results.forEach(r => clogSqlTable(r));
           }
-          setRunStatus(`${ms} ms`, 'var(--lab-success)');
-          clogSetStatus(`✔ تم الاستعلام في ${ms} ms`, 'ok');
+          setRunStatus(`${ms} مللي ثانية`, 'var(--lab-success)');
+          clogSetStatus(`تم الاستعلام في ${ms} مللي ثانية`, 'ok');
           CBS.haptic('success');
         } catch (err) {
           clogAppend(`SQL Error: ${err.message}`, 'error');
           setRunStatus('خطأ في الاستعلام', 'var(--lab-danger)');
-          clogSetStatus('✕ خطأ في الاستعلام', 'err');
+          clogSetStatus('خطأ في الاستعلام', 'err');
           CBS.haptic('error');
         }
       }
@@ -2159,7 +2163,7 @@ ORDER BY g.score DESC;`
       clogAppend(err.message, 'error');
       clogAppend('تأكد من اتصالك بالإنترنت عند تشغيل Python وC++ وSQL.', 'system');
       setRunStatus('تعذّر التشغيل', 'var(--lab-danger)');
-      clogSetStatus('✕ تعذّر التشغيل', 'err');
+      clogSetStatus('تعذّر التشغيل', 'err');
       CBS.haptic('error');
     }
   }

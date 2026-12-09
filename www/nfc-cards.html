@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <script>if(localStorage.getItem('darkMode')==='true' || (!localStorage.getItem('darkMode') && window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.setAttribute('data-theme', 'dark');}</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>بطاقات الطلاب | كلية النصر التقنية</title>
+  <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
+  <style>
+    .nc-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
+    .nc-field { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+    .nc-field > span { font-size:.82rem; font-weight:700; color:var(--text-muted); }
+    .nc-field input, .nc-field select { min-height:46px; border-radius:12px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-main); padding:0 12px; font-family:inherit; font-size:.95rem; }
+    .nc-row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .nc-uid { display:flex; gap:8px; }
+    .nc-uid input { flex:1; min-width:0; direction:ltr; text-align:left; font-family:ui-monospace, monospace; letter-spacing:.05em; text-transform:uppercase; }
+    .nc-pick { max-height:240px; overflow-y:auto; margin-top:6px; }
+    .nc-picked { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; background:var(--primary-light); color:var(--primary-text); font-weight:700; margin-bottom:12px; }
+    .nc-picked span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .nc-mono { font-family:ui-monospace, monospace; direction:ltr; unicode-bidi:isolate; }
+    .nc-scanning { animation:ncPulse 1.4s ease-in-out infinite; }
+    @keyframes ncPulse { 50% { opacity:.55; } }
+    .nc-res { font-size:.84rem; }
+    .nc-res .ok { color:var(--success-text); }
+    .nc-res .bad { color:var(--danger-text); }
+    .nc-actions { display:grid; gap:8px; margin-top:14px; }
+    .nc-photo { display:flex; align-items:center; gap:14px; margin-bottom:14px; }
+    .nc-photo-frame { width:96px; height:120px; flex:0 0 96px; border-radius:16px; overflow:hidden; background:var(--bg-hover); display:grid; place-items:center; color:var(--text-muted); font-size:2rem; }
+    .nc-photo-frame img { width:100%; height:100%; object-fit:cover; }
+    .nc-photo-side { display:flex; flex-direction:column; gap:8px; min-width:0; }
+    .nc-photo-side p { margin:0; font-size:.8rem; color:var(--text-muted); line-height:1.7; }
+    .nc-photo-btns { display:flex; gap:8px; flex-wrap:wrap; }
+    .np-stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+    .np-stats div { background:var(--bg-hover); border-radius:14px; padding:10px; text-align:center; }
+    .np-stats b { display:block; font-size:1.4rem; font-weight:900; color:var(--text-main); }
+    .np-stats span { font-size:.75rem; color:var(--text-muted); }
+    .np-stats div[data-tone="warn"] { background:var(--warning-bg); }
+    .np-stats div[data-tone="warn"] b { color:var(--warning-text); }
+    .np-sub { font-weight:800; font-size:.85rem; margin:14px 2px 6px; color:var(--warning-text); }
+    .np-progress { margin-top:12px; }
+    .np-bar { height:10px; border-radius:999px; background:var(--bg-hover); overflow:hidden; }
+    .np-bar span { display:block; height:100%; width:0; background:var(--primary, #0e7490); transition:width .3s; }
+    .np-ptext { font-size:.8rem; color:var(--text-muted); margin-top:6px; text-align:center; font-variant-numeric:tabular-nums; }
+    .np-done { font-weight:800; color:var(--success-text); display:flex; align-items:center; gap:8px; }
+    .nc-thumb { width:40px; height:40px; border-radius:12px; object-fit:cover; flex:0 0 40px; }
+    .nc-actions .btn { justify-content:center; display:flex; gap:6px; align-items:center; }
+    .nc-hidden { display:none !important; }
+    .nc-help { font-size:.82rem; color:var(--text-muted); line-height:1.8; margin:0 0 12px; }
+    .nc-help code { direction:ltr; unicode-bidi:isolate; background:var(--bg-hover); padding:1px 6px; border-radius:6px; }
+  </style>
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+
+<header class="main-header">
+  <div class="header-brand">
+    <img src="/assets/logo.png" class="header-logo" alt="شعار كلية النصر التقنية - جامعة النصر التقنية">
+    <div class="header-title-group">
+      <strong>كلية النصر التقنية</strong>
+      <small>النظام الجامعي المتكامل</small>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn-icon" onclick="CBS.toggleDark()" title="الوضع الليلي" aria-label="تبديل الوضع الليلي"><i class="ri-moon-line" id="themeIcon"></i></button>
+    <button class="btn-icon" onclick="CBS.goHome()" title="الرئيسية" aria-label="الرئيسية"><i class="ri-home-4-line"></i></button>
+  </div>
+</header>
+
+<div class="page-content">
+  <div class="welcome-banner" style="--page-accent:#0e7490">
+    <div class="welcome-banner-icon-wrap"><i class="ri-id-card-line welcome-banner-icon"></i></div>
+    <div class="welcome-banner-body">
+      <h2>بطاقات الطلاب <span class="nc-beta">تجريبي</span></h2>
+      <p>ربط البطاقات الجامعية بالطلاب، وإيقافها واستبدالها</p>
+    </div>
+  </div>
+
+  <div id="flagOff" class="nc-hidden"></div>
+
+  <div id="mainView" class="nc-hidden">
+    <div class="ui-seg" id="tabs" role="tablist">
+      <button type="button" class="active" data-tab="list" role="tab">البطاقات</button>
+      <button type="button" data-tab="issue" role="tab">ربط بطاقة</button>
+      <button type="button" data-tab="import" role="tab">استيراد ملف</button>
+      <button type="button" data-tab="photos" role="tab">الصور</button>
+    </div>
+
+    <!-- ===== القائمة ===== -->
+    <section id="tab-list">
+      <div class="ui-toolbar">
+        <div class="ui-search"><i class="ri-search-line"></i>
+          <input type="search" id="q" placeholder="اسم، بريد، رقم جامعي، أو معرّف البطاقة" aria-label="بحث في البطاقات"></div>
+        <a class="ui-act" href="/nfc-provision.html" title="تهيئة بطاقات NTAG 424 بالهاتف" aria-label="تهيئة بطاقات NTAG 424 بالهاتف"><i class="ri-shield-keyhole-line"></i></a>
+        <button type="button" class="ui-act" id="identifyBtn" onclick="identifyCard()" title="تعرّف على بطاقة بمسحها" aria-label="تعرّف على بطاقة بمسحها"><i class="ri-rfid-line"></i></button>
+      </div>
+      <div class="ui-chips" id="statusChips">
+        <button type="button" class="ui-chip active" data-s="">الكل <span class="n" id="n-all"></span></button>
+        <button type="button" class="ui-chip" data-s="active">نشطة <span class="n" id="n-active"></span></button>
+        <button type="button" class="ui-chip" data-s="suspended">موقوفة <span class="n" id="n-suspended"></span></button>
+        <button type="button" class="ui-chip" data-s="lost">مفقودة <span class="n" id="n-lost"></span></button>
+        <button type="button" class="ui-chip" data-s="expired">منتهية <span class="n" id="n-expired"></span></button>
+      </div>
+      <div class="hm-list" id="cardList"></div>
+    </section>
+
+    <!-- ===== ربط بطاقة ===== -->
+    <section id="tab-issue" class="nc-hidden">
+      <div class="ui-card">
+        <p class="nc-help">اختر الطالب، ثم اضغط «مسح» وقرّب البطاقة من الهاتف (تطبيق أندرويد)، أو اكتب معرّفها يدوياً.</p>
+        <div id="pickedBox"></div>
+        <div id="pickerBox">
+          <label class="nc-field"><span>الطالب</span>
+            <input type="search" id="stuSearch" placeholder="ابحث بالاسم أو البريد أو الرقم الجامعي" autocomplete="off"></label>
+          <div class="hm-list nc-pick nc-hidden" id="stuResults"></div>
+        </div>
+        <label class="nc-field"><span>معرّف البطاقة (UID)</span>
+          <div class="nc-uid">
+            <input type="text" id="uidInput" placeholder="04 A1 B2 C3" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="معرّف البطاقة">
+            <button type="button" class="ui-act" id="scanUidBtn" onclick="scanInto('uidInput', 'scanUidBtn')"><i class="ri-rfid-line"></i> مسح</button>
+          </div>
+        </label>
+        <div class="nc-row2">
+          <label class="nc-field"><span>نوع البطاقة</span>
+            <select id="cardType"><option value="classic">Mifare Classic</option><option value="ntag">NTAG</option><option value="ntag424">NTAG 424 DNA</option><option value="other">أخرى</option></select></label>
+          <label class="nc-field"><span>تنتهي في (اختياري)</span><input type="date" id="expiresAt"></label>
+        </div>
+        <button type="button" class="ui-primary" id="issueBtn" style="width:100%;min-height:50px" onclick="issueCard()"><i class="ri-link"></i> ربط البطاقة بالطالب</button>
+      </div>
+    </section>
+
+    <!-- ===== استيراد ===== -->
+    <section id="tab-import" class="nc-hidden">
+      <div class="ui-card">
+        <p class="nc-help">ملف CSV (يُحفظ من Excel) بالأعمدة:
+          <code>uid</code>، <code>email</code> أو <code>studentId</code>، واختيارياً <code>entryYear</code> و<code>expiresAt</code> (YYYY-MM-DD) و<code>cardType</code>.
+          نتحقق من كل صف أولاً ولا يُحفظ شيء قبل تأكيدك.</p>
+        <label class="nc-field"><span>الملف</span><input type="file" id="csvFile" accept=".csv,text/csv"></label>
+        <button type="button" class="ui-act" style="width:100%" onclick="downloadTemplate()"><i class="ri-download-2-line"></i> تنزيل نموذج فارغ</button>
+      </div>
+      <div id="importResult" style="margin-top:12px"></div>
+    </section>
+
+    <!-- ===== صور الدفعة ===== -->
+    <section id="tab-photos" class="nc-hidden">
+      <div class="ui-card">
+        <p class="nc-help">صوّر الطلاب، ثم سمِّ كل صورة برقمه الجامعي، مثل <bdi class="nc-mono">IT21-0457.jpg</bdi>، واختر الصور كلها مرة واحدة.
+          نطابق الأسماء أولاً ولا يُرفع شيء قبل تأكيدك. الصور تُصغَّر على جهازك قبل الرفع.</p>
+        <label class="ui-act" style="width:100%;cursor:pointer;justify-content:center"><i class="ri-image-add-line"></i> <span id="photoPick">اختيار الصور (JPG أو PNG)</span>
+          <input type="file" id="photoFiles" accept="image/jpeg,image/png" multiple hidden onchange="onPhotoFiles(this)"></label>
+      </div>
+      <div id="photoResult" style="margin-top:12px"></div>
+    </section>
+  </div>
+</div>
+
+<!-- إجراءات البطاقة -->
+<div class="modal-overlay" id="cardModal" role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title" id="cmTitle">البطاقة</h3>
+      <button class="modal-close" onclick="CBS.closeModal('cardModal')" aria-label="إغلاق"><i class="ri-close-line"></i></button>
+    </div>
+    <div class="modal-body" id="cmBody" style="padding:16px 24px 22px;overflow-y:auto"></div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+<footer class="main-footer">
+  جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
+</footer>
+
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
+<script src="/js/nfc-reader.js?v=2026120801"></script>
+<script>
+  CBS.init({ requireRoles: ['dean', 'admin'] });
+
+  const esc = (s) => CBS.escapeHTML(String(s ?? ''));
+  const $ = (id) => document.getElementById(id);
+  const show = (id, on) => $(id).classList.toggle('nc-hidden', !on);
+  const ST = { active: ['نشطة', 'success'], suspended: ['موقوفة', 'danger'], lost: ['مفقودة', 'danger'], expired: ['منتهية', 'warning'] };
+  const TYPE = { classic: 'Mifare Classic', ntag: 'NTAG', ntag424: 'NTAG 424 DNA', other: 'أخرى' };
+  const fmtUid = (u) => String(u || '').replace(/(..)(?=.)/g, '$1 ');
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('ar-EG-u-nu-latn') : '';
+
+  let cards = [], statusFilter = '', students = null, picked = null;
+
+  async function api(path, method, body) {
+    const res = method ? await CBS.apiPost(path, body || {}, method) : await CBS.apiGet(path);
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || j.success === false) throw Object.assign(new Error(j.message || 'تعذّر تنفيذ الطلب'), { body: j });
+    return j;
+  }
+
+  document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+    ['list', 'issue', 'import', 'photos'].forEach(t => show('tab-' + t, t === b.dataset.tab));
+    CBSNfc.stop().catch(() => {});
+    if (b.dataset.tab === 'issue') loadStudents();
+  }));
+  document.querySelectorAll('#statusChips .ui-chip').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#statusChips .ui-chip').forEach(x => x.classList.toggle('active', x === b));
+    statusFilter = b.dataset.s; renderCards();
+  }));
+  $('q').addEventListener('input', renderCards);
+
+  /* ===== القائمة ===== */
+  async function loadCards() {
+    try {
+      cards = (await api('/api/nfc/cards')).data || [];
+    } catch (e) { CBS.toast(e.message, '', 'error'); cards = []; }
+    renderCards();
+  }
+  function effStatus(c) { return c.status === 'active' && c.expiresAt && new Date(c.expiresAt) < new Date() ? 'expired' : c.status; }
+  function renderCards() {
+    const counts = { all: cards.length, active: 0, suspended: 0, lost: 0, expired: 0 };
+    cards.forEach(c => { counts[effStatus(c)]++; });
+    Object.entries(counts).forEach(([k, v]) => { const el = $('n-' + k); if (el) el.textContent = v || ''; });
+    const q = $('q').value.trim().toLowerCase().replace(/[\s:]/g, '');
+    let list = cards.filter(c => !statusFilter || effStatus(c) === statusFilter);
+    if (q) list = list.filter(c => [c.uid, c.user?.name, c.user?.email, c.user?.studentId, c.studentNumber]
+      .some(v => v && String(v).toLowerCase().replace(/\s/g, '').includes(q)));
+    const host = $('cardList');
+    if (!list.length) {
+      host.innerHTML = cards.length ? CBS.emptyState({ title: 'لا نتائج', icon: 'ri-search-line' })
+        : CBS.emptyState({ title: 'لا توجد بطاقات بعد', text: 'اربط أول بطاقة من تبويب «ربط بطاقة».', icon: 'ri-bank-card-line',
+            action: { label: 'ربط بطاقة', onclick: "document.querySelector('[data-tab=issue]').click()" } });
+      return;
+    }
+    host.innerHTML = list.map(c => {
+      const st = ST[effStatus(c)] || [c.status, ''];
+      const meta = [c.user?.studentId, c.user?.batch, fmtDate(c.issuedAt)].filter(Boolean).join(' · ');
+      return `<button type="button" class="hm-row" style="width:100%;text-align:start;background:none;border:0" onclick="openCard('${esc(c._id)}')">
+        ${c.user?.photo ? `<img class="nc-thumb" src="${esc(photoSrc(c.user.photo))}" alt="" loading="lazy">` : '<span class="hm-ic"><i class="ri-bank-card-line"></i></span>'}
+        <div class="hm-row-body"><div class="hm-row-title">${esc(c.user?.name || 'طالب محذوف')}</div>
+        <div class="hm-row-meta"><span class="nc-mono">${esc(fmtUid(c.uid))}</span>${meta ? ' · ' + esc(meta) : ''}</div></div>
+        <span class="hm-chip" data-tone="${st[1]}">${st[0]}</span></button>`;
+    }).join('');
+  }
+
+  function openCard(id) {
+    const c = cards.find(x => x._id === id); if (!c) return;
+    const modal = $('cardModal');
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    const st = effStatus(c);
+    $('cmTitle').textContent = c.user?.name || 'البطاقة';
+    const uidOf = esc(c.user?._id || '');
+    $('cmBody').innerHTML = `
+      ${c.user?._id ? `<div class="nc-photo">
+        <div class="nc-photo-frame" id="cmPhoto">${c.user.photo ? `<img src="${esc(photoSrc(c.user.photo))}" alt="صورة ${esc(c.user.name || '')}">` : '<i class="ri-user-3-line"></i>'}</div>
+        <div class="nc-photo-side">
+          <p>تظهر للبوّاب وللدكتور عند المسح ليقارنها بالوجه. صوّرها أنت، لا تقبل صورة يرسلها الطالب.</p>
+          <div class="nc-photo-btns">
+            <!-- زران منفصلان: capture يفتح الكاميرا مباشرة ويمنع المعرض على أندرويد، فالمعرض يحتاج حقلاً بلا capture -->
+            <label class="btn btn-outline" style="margin:0;cursor:pointer"><i class="ri-camera-line"></i> الكاميرا
+              <input type="file" accept="image/jpeg,image/png" capture="environment" hidden onchange="uploadPhoto('${uidOf}', this)"></label>
+            <label class="btn btn-outline" style="margin:0;cursor:pointer"><i class="ri-image-line"></i> من المعرض
+              <input type="file" accept="image/jpeg,image/png" hidden onchange="uploadPhoto('${uidOf}', this)"></label>
+            ${c.user.photo ? `<button type="button" class="btn btn-outline" style="color:var(--danger)" onclick="removePhoto('${uidOf}')"><i class="ri-delete-bin-line"></i> حذف</button>` : ''}
+          </div>
+        </div></div>` : ''}
+      <div style="font-size:.88rem;color:var(--text-muted);line-height:2">
+        <div>المعرّف: <b class="nc-mono" style="color:var(--text-main)">${esc(fmtUid(c.uid))}</b></div>
+        <div>الحالة: <span class="hm-chip" data-tone="${(ST[st] || [])[1] || ''}">${(ST[st] || [st])[0]}</span>${c.statusReason ? ' · ' + esc(c.statusReason) : ''}</div>
+        <div>النوع: ${esc(TYPE[c.cardType] || c.cardType)}${c.user?.studentId ? ' · الرقم الجامعي: <span class="nc-mono">' + esc(c.user.studentId) + '</span>' : ''}</div>
+        <div>${c.user?.email ? '<span dir="ltr">' + esc(c.user.email) + '</span>' : ''}${c.user?.batch ? ' · ' + esc(c.user.batch) : ''}</div>
+        <div>أُصدرت ${esc(fmtDate(c.issuedAt))}${c.expiresAt ? ' · تنتهي ' + esc(fmtDate(c.expiresAt)) : ''}</div>
+      </div>
+      <div class="nc-actions">
+        ${c.status === 'active' ? `<button type="button" class="btn btn-outline" style="color:var(--danger)" onclick="setStatus('${esc(c._id)}','suspended')"><i class="ri-pause-circle-line"></i> إيقاف البطاقة</button>` : ''}
+        ${c.status !== 'active' ? `<button type="button" class="btn btn-outline" onclick="setStatus('${esc(c._id)}','active')"><i class="ri-play-circle-line"></i> إعادة التفعيل</button>` : ''}
+        ${c.status !== 'lost' ? `<button type="button" class="btn btn-outline" onclick="setStatus('${esc(c._id)}','lost')"><i class="ri-error-warning-line"></i> تعليمها مفقودة</button>` : ''}
+        <button type="button" class="btn btn-primary" onclick="replaceCard('${esc(c._id)}')"><i class="ri-exchange-line"></i> استبدال ببطاقة جديدة</button>
+      </div>`;
+    CBS.openModal('cardModal');
+  }
+
+  /* ===== صور الدفعة دفعة واحدة ===== */
+  /* الجهاز يجهّز النسختين النهائيتين (360×450 للشاشات و120×150 لقارئ ESP32) بقص من الوسط:
+     صورة كاميرا 4MB تصير ~40KB، فيسرع الرفع على الشبكة الضعيفة، والخادم يحفظهما دون معالجة
+     (معالجة الصور على الخادم المشترك تأخذ ثواني لكل صورة). */
+  async function preparePhoto(file) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const cut = async (w, h, q) => {
+        const k = Math.max(w / bmp.width, h / bmp.height);
+        const sw = w / k, sh = h / k;
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+        g.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, w, h);
+        return new Promise(r => c.toBlob(r, 'image/jpeg', q));
+      };
+      const m = await cut(360, 450, 0.86), s = await cut(120, 150, 0.8);
+      bmp.close && bmp.close();
+      return m && s ? { m, s } : { m: file };
+    } catch { return { m: file }; } // متصفح قديم: نرفع الأصل والخادم يتولى القص (أبطأ)
+  }
+
+  const PROBLEM = {
+    bad_name: 'اسم الملف ليس رقماً جامعياً',
+    not_found: 'لا يوجد طالب بهذا الرقم',
+    ambiguous: 'الرقم مسجّل لأكثر من حساب',
+    duplicate_file: 'صورة أخرى بالرقم نفسه',
+    bad_image: 'ليست صورة صالحة'
+  };
+  let bulk = null; // { files: Map(name → File), match }
+  function problemList(rows) {
+    const bad = rows.filter(r => r.status !== 'ok');
+    if (!bad.length) return '';
+    return `<div class="np-sub">تحتاج مراجعة (${bad.length})</div><div class="hm-list">${bad.slice(0, 200).map(r => `<div class="hm-row"><div class="hm-row-body">
+      <div class="hm-row-title"><bdi class="nc-mono">${esc(r.name)}</bdi></div>
+      <div class="hm-row-meta">${esc(r.message || PROBLEM[r.status] || r.status)}</div></div></div>`).join('')}</div>`;
+  }
+  async function onPhotoFiles(input) {
+    const list = [...(input.files || [])].filter(f => /^image\/(jpeg|png)$/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name));
+    const host = $('photoResult');
+    $('photoPick').textContent = list.length ? `${list.length} صورة مختارة · اضغط للتغيير` : 'اختيار الصور (JPG أو PNG)';
+    if (!list.length) { host.innerHTML = ''; return; }
+    host.innerHTML = '<div class="ui-card"><i class="ri-loader-4-line"></i> نطابق الأسماء بالأرقام الجامعية…</div>';
+    try {
+      const m = (await api('/api/nfc/photos/bulk/match', 'POST', { names: list.map(f => f.name) })).data;
+      bulk = { files: new Map(list.map(f => [f.name, f])), match: m };
+      host.innerHTML = `<div class="ui-card">
+        <div class="np-stats">
+          <div><b>${m.ok}</b><span>جاهزة للرفع</span></div>
+          <div><b>${m.replacing}</b><span>تستبدل صورة قديمة</span></div>
+          <div data-tone="${m.problems ? 'warn' : ''}"><b>${m.problems}</b><span>تحتاج مراجعة</span></div>
+        </div>
+        ${m.ok ? `<button type="button" class="ui-primary" id="bulkBtn" style="width:100%;min-height:50px;margin-top:12px" onclick="runBulkPhotos()"><i class="ri-upload-cloud-2-line"></i> رفع ${m.ok} صورة</button>` : ''}
+        <div class="np-progress nc-hidden" id="bulkProg"><div class="np-bar"><span id="bulkBar"></span></div><div class="np-ptext" id="bulkText"></div></div>
+        ${problemList(m.rows)}
+      </div>`;
+    } catch (e) { host.innerHTML = ''; CBS.toast(e.message, '', 'error'); }
+  }
+  async function runBulkPhotos() {
+    if (!bulk) return;
+    const todo = bulk.match.rows.filter(r => r.status === 'ok').map(r => bulk.files.get(r.name)).filter(Boolean);
+    const btn = $('bulkBtn'); if (btn) btn.disabled = true;
+    $('photoFiles').disabled = true;
+    show('bulkProg', true);
+    const CHUNK = 8;
+    let done = 0, saved = 0;
+    const failed = [];
+    const step = () => { $('bulkBar').style.width = Math.round(done / todo.length * 100) + '%'; $('bulkText').textContent = `${done} من ${todo.length}`; };
+    step();
+    for (let i = 0; i < todo.length; i += CHUNK) {
+      const part = todo.slice(i, i + CHUNK);
+      const fd = new FormData();
+      for (const f of part) {
+        const p = await preparePhoto(f);
+        fd.append('photos', p.m, f.name);
+        if (p.s) fd.append('small', p.s, f.name);
+      }
+      try {
+        const res = await fetch((typeof API_BASE !== 'undefined' ? API_BASE : '') + '/api/nfc/photos/bulk',
+          { method: 'POST', headers: { Authorization: 'Bearer ' + CBS.getToken() }, body: fd });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok || j.success === false) throw new Error(j.message || 'تعذّر الرفع');
+        saved += j.data.saved;
+        failed.push(...j.data.results.filter(r => r.status !== 'ok'));
+      } catch (e) {
+        failed.push(...part.map(f => ({ name: f.name, status: 'error', message: e.message })));
+      }
+      done += part.length; step();
+    }
+    $('photoFiles').disabled = false; $('photoFiles').value = ''; $('photoPick').textContent = 'اختيار الصور (JPG أو PNG)';
+    bulk = null;
+    $('photoResult').innerHTML = `<div class="ui-card">
+      <div class="np-done"><i class="ri-checkbox-circle-fill"></i> حُفظت ${saved} صورة${failed.length ? ` · لم تُرفع ${failed.length}` : ''}</div>
+      ${failed.length ? '<p class="nc-help" style="margin-top:8px">صحّح أسماء هذه الملفات أو أعد اختيارها؛ ما حُفظ لن يُرفع مرة أخرى إلا إن اخترته.</p>' + problemList(failed) : ''}
+    </div>`;
+    CBS.toast(`حُفظت ${saved} صورة`, '', failed.length ? 'warning' : 'success');
+    loadCards();
+  }
+
+  const photoSrc = (u) => (typeof API_BASE !== 'undefined' ? API_BASE : '') + u;
+  async function uploadPhoto(userId, input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const frame = $('cmPhoto'); if (frame) frame.innerHTML = '<i class="ri-loader-4-line"></i>';
+    const p = await preparePhoto(file);
+    if (p.m.size > 6 * 1024 * 1024) { CBS.toast('حجم الصورة أكبر من 6MB', '', 'error'); await reopenFor(userId); return; }
+    const fd = new FormData(); fd.append('photo', p.m, 'photo.jpg');
+    if (p.s) fd.append('small', p.s, 'photo.jpg');
+    try {
+      const res = await fetch((typeof API_BASE !== 'undefined' ? API_BASE : '') + '/api/nfc/photos/' + encodeURIComponent(userId),
+        { method: 'POST', headers: { Authorization: 'Bearer ' + CBS.getToken() }, body: fd });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || j.success === false) throw new Error(j.message || 'تعذّر حفظ الصورة');
+      CBS.toast('تم حفظ الصورة', '', 'success');
+      await reopenFor(userId);
+    } catch (e) { CBS.toast(e.message, '', 'error'); await reopenFor(userId); }
+  }
+  async function removePhoto(userId) {
+    if (!confirm('حذف صورة الطالب؟')) return;
+    try { await api('/api/nfc/photos/' + encodeURIComponent(userId), 'DELETE'); CBS.toast('تم حذف الصورة', '', 'success'); }
+    catch (e) { CBS.toast(e.message, '', 'error'); }
+    await reopenFor(userId);
+  }
+  async function reopenFor(userId) {
+    await loadCards();
+    const c = cards.find(x => x.user && x.user._id === userId);
+    if (c) openCard(c._id);
+  }
+
+  async function setStatus(id, status) {
+    const labels = { suspended: 'إيقاف', active: 'إعادة تفعيل', lost: 'تعليم البطاقة مفقودة' };
+    const reason = status === 'active' ? '' : (prompt(`سبب ${labels[status]} (اختياري):`) ?? null);
+    if (reason === null) return;
+    try {
+      await api(`/api/nfc/cards/${encodeURIComponent(id)}/status`, 'POST', { status, reason });
+      CBS.toast('تم تحديث حالة البطاقة', '', 'success');
+      CBS.closeModal('cardModal'); loadCards();
+    } catch (e) { CBS.toast(e.message, '', 'error'); }
+  }
+
+  async function replaceCard(id) {
+    const c = cards.find(x => x._id === id);
+    $('cmBody').innerHTML = `<p class="nc-help">قرّب البطاقة الجديدة من الهاتف أو اكتب معرّفها. البطاقة الحالية ستُعلَّم مفقودة.</p>
+      <div class="nc-uid"><input type="text" id="newUid" class="nc-mono" placeholder="04 A1 B2 C3" maxlength="32" style="min-height:46px;border-radius:12px;border:1px solid var(--border);padding:0 12px;background:var(--bg-card);color:var(--text-main)" aria-label="معرّف البطاقة الجديدة">
+      <button type="button" class="ui-act" id="newUidScan" onclick="scanInto('newUid','newUidScan')"><i class="ri-rfid-line"></i> مسح</button></div>
+      <div class="nc-actions"><button type="button" class="btn btn-primary" onclick="confirmReplace('${esc(id)}')"><i class="ri-exchange-line"></i> تأكيد الاستبدال لـ ${esc(c?.user?.name || '')}</button></div>`;
+  }
+  async function confirmReplace(id) {
+    const uid = CBSNfc.normalizeUid($('newUid').value);
+    if (!uid) { CBS.toast('معرّف البطاقة غير صالح', 'hex من 8 أو 14 أو 20 خانة', 'error'); return; }
+    try {
+      await api(`/api/nfc/cards/${encodeURIComponent(id)}/replace`, 'POST', { uid });
+      CBS.toast('تم استبدال البطاقة', '', 'success');
+      CBSNfc.stop().catch(() => {}); CBS.closeModal('cardModal'); loadCards();
+    } catch (e) { CBS.toast(e.message, '', 'error'); }
+  }
+
+  /* ===== المسح: أول بطاقة تُقرأ تملأ الحقل ثم يتوقف ===== */
+  async function scanInto(inputId, btnId) {
+    const btn = $(btnId);
+    const info = await CBSNfc.detect();
+    if (info.mode === 'none' || !info.ready) {
+      CBS.toast('لا يمكن المسح على هذا الجهاز', info.reason || '', 'warning');
+      if (info.canOpenSettings) CBSNfc.openSettings();
+      return;
+    }
+    try {
+      btn.classList.add('nc-scanning'); btn.innerHTML = '<i class="ri-rfid-line"></i> قرّب البطاقة…';
+      await CBSNfc.start(async (tag) => {
+        if (!tag.uid) return;
+        $(inputId).value = fmtUid(tag.uid);
+        CBSNfc.feedback(true);
+        await CBSNfc.stop();
+        btn.classList.remove('nc-scanning'); btn.innerHTML = '<i class="ri-rfid-line"></i> مسح';
+      }, (err) => CBS.toast(err.message, '', 'error'));
+    } catch (e) {
+      btn.classList.remove('nc-scanning'); btn.innerHTML = '<i class="ri-rfid-line"></i> مسح';
+      CBS.toast('تعذّر بدء المسح', e.message, 'error');
+    }
+  }
+
+  async function identifyCard() {
+    const info = await CBSNfc.detect();
+    if (info.mode === 'none' || !info.ready) { CBS.toast('لا يمكن المسح على هذا الجهاز', info.reason || '', 'warning'); return; }
+    const btn = $('identifyBtn');
+    btn.classList.add('nc-scanning');
+    CBS.toast('قرّب البطاقة من الهاتف', '', 'info', 2500);
+    try {
+      await CBSNfc.start(async (tag) => {
+        await CBSNfc.stop(); btn.classList.remove('nc-scanning');
+        if (!tag.uid) return;
+        CBSNfc.feedback(true);
+        const hit = cards.find(c => c.uid === tag.uid);
+        if (hit) { openCard(hit._id); return; }
+        CBS.toast('بطاقة غير مربوطة بأي طالب', fmtUid(tag.uid), 'warning');
+        document.querySelector('[data-tab=issue]').click();
+        $('uidInput').value = fmtUid(tag.uid);
+      });
+    } catch (e) { btn.classList.remove('nc-scanning'); CBS.toast(e.message, '', 'error'); }
+  }
+
+  /* ===== ربط بطاقة ===== */
+  async function loadStudents() {
+    if (students) return;
+    try {
+      const res = await CBS.apiGet('/api/users?limit=1000');
+      const j = await res.json();
+      students = (j.users || j.data?.users || j || []).filter(u => (u.roles || []).some(r => r === 'student' || r === 'leader') && u.isActive !== false);
+    } catch { students = []; }
+  }
+  $('stuSearch').addEventListener('input', async (e) => {
+    await loadStudents();
+    const q = e.target.value.trim().toLowerCase();
+    const host = $('stuResults');
+    if (q.length < 2) { show('stuResults', false); return; }
+    const hasCard = new Set(cards.filter(c => c.status === 'active').map(c => c.user?._id));
+    const list = students.filter(u => [u.name, u.email, u.studentId].some(v => v && String(v).toLowerCase().includes(q))).slice(0, 20);
+    host.innerHTML = list.length ? list.map(u => `<button type="button" class="hm-row" style="width:100%;text-align:start;background:none;border:0" onclick="pickStudent('${esc(u._id)}')">
+        <div class="hm-row-body"><div class="hm-row-title">${esc(u.name)}</div><div class="hm-row-meta"><span dir="ltr">${esc(u.email)}</span>${u.studentId ? ' · ' + esc(u.studentId) : ''}${u.batch?.name ? ' · ' + esc(u.batch.name) : ''}</div></div>
+        ${hasCard.has(String(u._id)) ? '<span class="hm-chip" data-tone="warning">لديه بطاقة</span>' : ''}</button>`).join('')
+      : '<div class="hm-row"><div class="hm-row-body"><div class="hm-row-meta">لا نتائج</div></div></div>';
+    show('stuResults', true);
+  });
+  function pickStudent(id) {
+    picked = students.find(u => String(u._id) === String(id)); if (!picked) return;
+    $('pickedBox').innerHTML = `<div class="nc-picked"><i class="ri-user-line"></i><span>${esc(picked.name)}${picked.studentId ? ' · ' + esc(picked.studentId) : ''}</span>
+      <button type="button" class="btn-icon" onclick="unpick()" aria-label="تغيير الطالب"><i class="ri-close-line"></i></button></div>`;
+    show('pickerBox', false); show('stuResults', false);
+  }
+  function unpick() { picked = null; $('pickedBox').innerHTML = ''; show('pickerBox', true); $('stuSearch').value = ''; $('stuSearch').focus(); }
+
+  async function issueCard() {
+    if (!picked) { CBS.toast('اختر الطالب أولاً', '', 'error'); return; }
+    const uid = CBSNfc.normalizeUid($('uidInput').value);
+    if (!uid) { CBS.toast('معرّف البطاقة غير صالح', 'امسح البطاقة أو اكتب hex من 8 أو 14 أو 20 خانة', 'error'); return; }
+    const btn = $('issueBtn'); btn.disabled = true;
+    try {
+      const j = await api('/api/nfc/cards/issue', 'POST', {
+        user_id: picked._id, uid, cardType: $('cardType').value, expiresAt: $('expiresAt').value || undefined
+      });
+      CBS.toast(j.message || 'تم ربط البطاقة', '', 'success');
+      $('uidInput').value = ''; unpick(); loadCards();
+    } catch (e) { CBS.toast(e.message, '', 'error'); }
+    finally { btn.disabled = false; }
+  }
+
+  /* ===== استيراد CSV ===== */
+  function parseCsv(text) {
+    const rows = []; let row = [], cur = '', q = false;
+    text = text.replace(/^﻿/, '');
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) {
+        if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') q = false;
+        else cur += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ',' || ch === ';' || ch === '\t') { row.push(cur); cur = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += ch;
+    }
+    if (cur || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(r => r.some(c => c.trim()));
+  }
+  const HEAD = { uid: 'uid', email: 'email', studentid: 'studentId', student_number: 'studentId', 'الرقم الجامعي': 'studentId',
+    entryyear: 'entryYear', entry_year: 'entryYear', expiresat: 'expiresAt', expires_at: 'expiresAt', cardtype: 'cardType', card_type: 'cardType' };
+  let pendingRows = null;
+
+  $('csvFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    if (f.size > 2 * 1024 * 1024) { CBS.toast('الملف كبير جداً', '', 'error'); return; }
+    const rows = parseCsv(await f.text());
+    if (rows.length < 2) { CBS.toast('الملف فارغ', '', 'error'); return; }
+    const keys = rows[0].map(h => HEAD[h.trim().toLowerCase()] || HEAD[h.trim()] || null);
+    if (!keys.includes('uid') || !(keys.includes('email') || keys.includes('studentId'))) {
+      CBS.toast('أعمدة ناقصة', 'يلزم عمود uid وعمود email أو studentId', 'error'); return;
+    }
+    pendingRows = rows.slice(1).map(r => Object.fromEntries(keys.map((k, i) => [k, (r[i] || '').trim()]).filter(([k, v]) => k && v)));
+    runImport(true);
+  });
+
+  async function runImport(dryRun) {
+    const host = $('importResult');
+    host.innerHTML = '<div class="ui-card">جاري التحقق…</div>';
+    try {
+      const d = (await api('/api/nfc/cards/import', 'POST', { rows: pendingRows, dryRun })).data;
+      const bad = d.results.filter(r => !r.ok);
+      host.innerHTML = `<div class="ui-card">
+        <div style="font-weight:800;color:var(--text-main);margin-bottom:6px">${dryRun ? 'نتيجة التحقق' : 'تم الاستيراد'}: ${d.ok} صالح من ${d.total}</div>
+        ${bad.length ? `<div class="nc-res">${bad.slice(0, 100).map(r => `<div class="bad">الصف ${r.row + 1}: ${esc(r.error)}</div>`).join('')}</div>` : '<div class="nc-res ok">كل الصفوف صالحة</div>'}
+        ${dryRun && d.ok ? `<button type="button" class="ui-primary" style="width:100%;margin-top:12px" onclick="runImport(false)"><i class="ri-upload-2-line"></i> استيراد ${d.ok} بطاقة</button>` : ''}
+      </div>`;
+      if (!dryRun) { pendingRows = null; $('csvFile').value = ''; loadCards(); }
+    } catch (e) { host.innerHTML = ''; CBS.toast(e.message, '', 'error'); }
+  }
+
+  function downloadTemplate() {
+    const csv = '﻿uid,email,studentId,entryYear,expiresAt,cardType\r\n04A1B2C3,student@example.com,2024-CS-001,2024,2028-09-30,classic\r\n';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'nfc-cards-template.csv'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  (async () => {
+    if (!(await CBSNfc.serverEnabled({ fresh: true }))) {
+      $('flagOff').innerHTML = CBS.emptyState({ title: 'الميزة غير مفعّلة', text: 'الحضور بالبطاقة ميزة تجريبية. فعّلها بالمتغير NFC_ATTENDANCE_ENABLED=true على الخادم.', icon: 'ri-id-card-line' });
+      show('flagOff', true);
+      return;
+    }
+    show('mainView', true);
+    loadCards();
+    // قادم من سجل البوابة: «ربط» بطاقة غير مسجلة
+    const preUid = String(new URLSearchParams(location.search).get('uid') || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+    if (preUid) { document.querySelector('[data-tab=issue]').click(); $('uidInput').value = fmtUid(preUid); }
+  })();
+</script>
+</body>
+</html>

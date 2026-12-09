@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <script>if(localStorage.getItem('darkMode')==='true' || (!localStorage.getItem('darkMode') && window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.setAttribute('data-theme', 'dark');}</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>تهيئة البطاقات | كلية النصر التقنية</title>
+  <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
+  <style>
+    .pv-hidden { display:none !important; }
+    .pv-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
+    .pv-help { font-size:.85rem; color:var(--text-muted); line-height:1.9; margin:0 0 12px; }
+    .pv-help ol { margin:6px 0 0; padding-inline-start:20px; }
+    .pv-field { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+    .pv-field > span { font-size:.82rem; font-weight:700; color:var(--text-muted); }
+    .pv-field input, .pv-field select { min-height:46px; border-radius:12px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-main); padding:0 12px; font-family:inherit; font-size:.95rem; }
+    .pv-field small { font-size:.75rem; color:var(--text-muted); line-height:1.7; }
+    .pv-warn { display:flex; gap:10px; align-items:flex-start; padding:12px; border-radius:14px; background:var(--warning-bg); color:var(--warning-text); font-size:.82rem; line-height:1.8; font-weight:600; margin-bottom:12px; }
+    .pv-warn i { font-size:1.2rem; margin-top:2px; }
+    .pv-tap { display:flex; flex-direction:column; align-items:center; gap:10px; padding:22px 12px; text-align:center; }
+    .pv-tap .ico { width:86px; height:86px; border-radius:50%; display:grid; place-items:center; font-size:2.6rem; color:var(--primary-text); background:var(--primary-light); }
+    .pv-tap.waiting .ico { animation:pvPulse 1.4s ease-in-out infinite; }
+    @keyframes pvPulse { 50% { transform:scale(1.07); opacity:.7; } }
+    @media (prefers-reduced-motion: reduce) { .pv-tap.waiting .ico { animation:none; } }
+    .pv-tap b { font-size:1.05rem; color:var(--text-main); }
+    .pv-tap span { font-size:.85rem; color:var(--text-muted); }
+    .pv-steps { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+    .pv-steps li { display:flex; align-items:center; gap:10px; font-size:.9rem; color:var(--text-muted); }
+    .pv-steps li i { font-size:1.15rem; width:22px; text-align:center; }
+    .pv-steps li.now { color:var(--text-main); font-weight:800; }
+    .pv-steps li.done { color:var(--success-text); }
+    .pv-steps li.bad { color:var(--danger-text); font-weight:800; }
+    .pv-result { margin-top:14px; padding:14px; border-radius:14px; font-weight:700; line-height:1.8; font-size:.9rem; }
+    .pv-result.ok { background:var(--success-bg); color:var(--success-text); }
+    .pv-result.bad { background:var(--danger-bg); color:var(--danger-text); }
+    .pv-mono { font-family:ui-monospace, monospace; direction:ltr; unicode-bidi:isolate; }
+    .pv-count { display:flex; justify-content:space-between; align-items:center; font-size:.85rem; color:var(--text-muted); margin-top:12px; }
+    .pv-count b { color:var(--text-main); font-size:1.1rem; font-variant-numeric:tabular-nums; }
+    .pv-actions { display:grid; gap:8px; margin-top:14px; }
+    .pv-actions .btn { justify-content:center; display:flex; gap:6px; align-items:center; }
+  </style>
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+
+<header class="main-header">
+  <div class="header-brand">
+    <img src="/assets/logo.png" class="header-logo" alt="شعار كلية النصر التقنية - جامعة النصر التقنية">
+    <div class="header-title-group">
+      <strong>كلية النصر التقنية</strong>
+      <small>النظام الجامعي المتكامل</small>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn-icon" onclick="CBS.toggleDark()" title="الوضع الليلي" aria-label="تبديل الوضع الليلي"><i class="ri-moon-line" id="themeIcon"></i></button>
+    <button class="btn-icon" onclick="CBS.goHome()" title="الرئيسية" aria-label="الرئيسية"><i class="ri-home-4-line"></i></button>
+  </div>
+</header>
+
+<div class="page-content">
+  <div class="welcome-banner" style="--page-accent:#0e7490">
+    <div class="welcome-banner-icon-wrap"><i class="ri-shield-keyhole-line welcome-banner-icon"></i></div>
+    <div class="welcome-banner-body">
+      <h2>تهيئة البطاقات <span class="pv-beta">تجريبي</span></h2>
+      <p>الهاتف يبرمج بطاقات NTAG 424 DNA بدل قارئ USB</p>
+    </div>
+  </div>
+
+  <!-- غير مدعوم -->
+  <div id="unsupported" class="ui-card pv-hidden">
+    <div class="pv-warn"><i class="ri-error-warning-line"></i><div id="unsupportedText"></div></div>
+    <a class="btn btn-secondary" href="/nfc-cards.html" style="justify-content:center;display:flex;gap:6px"><i class="ri-arrow-go-back-line"></i> العودة لبطاقات الطلاب</a>
+  </div>
+
+  <!-- الإعداد -->
+  <div id="setup" class="ui-card pv-hidden">
+    <div class="pv-help">
+      كل بطاقة جديدة تأخذ رابطاً موقّعاً يتغير مع كل لمسة، ومفاتيح خاصة بها من الخادم. بعد التهيئة لا يمكن نسخ البطاقة ولا إعادة برمجتها إلا بمفتاحها.
+      <ol>
+        <li>اضغط «ابدأ».</li>
+        <li>ضع البطاقة على ظهر الهاتف عند مكان قارئ NFC.</li>
+        <li><b>لا تحرّكها</b> حتى تظهر النتيجة (ثانيتان تقريباً).</li>
+      </ol>
+    </div>
+    <div class="pv-warn"><i class="ri-error-warning-line"></i><div>جرّب أولاً على <b>بطاقة واحدة</b>، وتأكد أن النتيجة «أصلية»، ثم كمّل الدفعة.</div></div>
+    <label class="pv-field"><span>ربط البطاقة بطالب (اختياري)</span>
+      <input type="text" id="studentNo" placeholder="الرقم الجامعي" autocomplete="off" inputmode="text">
+      <small>اتركه فارغاً لتهيئة بطاقات فارغة، ثم اربطها لاحقاً من صفحة «بطاقات الطلاب». يُمسح الحقل بعد كل بطاقة.</small>
+    </label>
+    <div class="pv-actions">
+      <button type="button" class="btn btn-primary" id="startBtn"><i class="ri-rfid-line"></i> ابدأ</button>
+      <a class="btn btn-secondary" href="/nfc-cards.html"><i class="ri-id-card-line"></i> بطاقات الطلاب</a>
+    </div>
+  </div>
+
+  <!-- التنفيذ -->
+  <div id="run" class="ui-card pv-hidden">
+    <div class="pv-tap waiting" id="tapBox">
+      <div class="ico"><i class="ri-rfid-line"></i></div>
+      <b id="tapTitle">ضع البطاقة على ظهر الهاتف</b>
+      <span id="tapSub">في انتظار البطاقة…</span>
+    </div>
+    <ul class="pv-steps" id="steps"></ul>
+    <div id="result" class="pv-result pv-hidden" role="status" aria-live="polite"></div>
+    <div class="pv-count">بطاقات هُيئت في هذه الجلسة <b id="doneCount">0</b></div>
+    <div class="pv-actions">
+      <button type="button" class="btn btn-primary pv-hidden" id="nextBtn"><i class="ri-arrow-left-line"></i> البطاقة التالية</button>
+      <button type="button" class="btn btn-secondary" id="stopBtn"><i class="ri-stop-circle-line"></i> إنهاء</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
+<script src="/js/nfc-reader.js?v=2026120801"></script>
+<script src="/js/ntag424-web.js?v=2026120801"></script>
+<script>
+  CBS.init({ requireRoles: ['dean', 'admin'] });
+
+  const $ = (id) => document.getElementById(id);
+  const show = (id, on) => $(id).classList.toggle('pv-hidden', !on);
+  const esc = (s) => CBS.escapeHTML(String(s ?? ''));
+  const STEPS = [
+    'كتابة رابط البطاقة', 'المصادقة بمفتاح المصنع', 'تفعيل الرابط المتغير', 'تغيير مفاتيح البطاقة',
+    'قراءة الرابط من البطاقة', 'التحقق من الرابط عبر الخادم', 'ربط البطاقة بالطالب'
+  ];
+  let busy = false, done = 0, plugin = null;
+
+  async function api(path, method, body) {
+    const res = method ? await CBS.apiPost(path, body || {}, method) : await CBS.apiGet(path);
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || j.success === false) throw new Error(j.message || 'تعذّر تنفيذ الطلب');
+    return j.data !== undefined ? j.data : j;
+  }
+
+  function renderSteps(current, failed, withLink) {
+    const n = withLink ? 7 : 6;
+    $('steps').innerHTML = STEPS.slice(0, n).map((t, i) => {
+      const k = i + 1;
+      const cls = failed === k ? 'bad' : k < current ? 'done' : k === current ? 'now' : '';
+      const ico = failed === k ? 'ri-close-circle-line' : k < current ? 'ri-checkbox-circle-line' : k === current ? 'ri-loader-4-line' : 'ri-checkbox-blank-circle-line';
+      return `<li class="${cls}"><i class="${ico}" aria-hidden="true"></i>${esc(t)}</li>`;
+    }).join('');
+  }
+  function setTap(state, title, sub) {
+    $('tapBox').classList.toggle('waiting', state === 'waiting');
+    $('tapTitle').textContent = title; $('tapSub').textContent = sub || '';
+  }
+  function result(ok, html) {
+    const r = $('result'); r.className = 'pv-result ' + (ok ? 'ok' : 'bad'); r.innerHTML = html;
+  }
+
+  async function init() {
+    const info = await CBSNfc.detect();
+    plugin = window.Capacitor?.Plugins?.NfcReader || null;
+    const canIso = info.mode === 'native' && plugin && typeof plugin.isoConnect === 'function';
+    if (!canIso) {
+      $('unsupportedText').textContent = info.mode === 'native'
+        ? 'نسخة التطبيق على هذا الهاتف قديمة ولا تستطيع برمجة البطاقات. حدّث تطبيق أندرويد ثم افتح الصفحة من جديد.'
+        : 'تهيئة البطاقات تعمل من تطبيق أندرويد فقط (الهاتف يحتاج NFC). المتصفح والآيفون لا يستطيعان برمجة البطاقة.';
+      show('unsupported', true); return;
+    }
+    if (!info.ready) { $('unsupportedText').textContent = info.reason; show('unsupported', true); return; }
+    show('setup', true);
+  }
+
+  async function begin() {
+    show('setup', false); show('run', true);
+    await waitForCard();
+  }
+
+  async function waitForCard() {
+    busy = false;
+    show('result', false); show('nextBtn', false);
+    renderSteps(0, 0, Boolean($('studentNo').value.trim()));
+    setTap('waiting', 'ضع البطاقة على ظهر الهاتف', 'في انتظار البطاقة…');
+    try {
+      await CBSNfc.start(onTag, (e) => CBS.toast(e.message, '', 'error'));
+    } catch (e) {
+      setTap('', 'تعذّر تشغيل قارئ الهاتف', e.message);
+    }
+  }
+
+  async function onTag(tag) {
+    if (busy || !tag.uid) return;
+    busy = true;
+    const studentNo = $('studentNo').value.trim();
+    const withLink = Boolean(studentNo);
+    let step = 0;
+    const mark = (k) => { step = k; renderSteps(k, 0, withLink); };
+    setTap('', 'جارٍ برمجة البطاقة', 'لا تحرّك البطاقة');
+    try {
+      if (tag.uid.length !== 14) throw new Error('هذه ليست بطاقة NTAG 424 DNA (معرّفها ليس 7 بايت). بطاقات Mifare Classic لا تُبرمج.');
+      const p = await api('/api/nfc/ntag/provision', 'POST', { uid: tag.uid });
+      await plugin.isoConnect();
+      const transceive = async (apdu) => CBSNtag424.fromHex((await plugin.isoTransceive({ apdu: CBSNtag424.toHex(apdu) })).resp);
+      let r;
+      try {
+        r = await CBSNtag424.provision({ transceive, keys: p.keys, url: p.url, onStep: (k) => mark(k) });
+      } finally {
+        p.keys = null; // لا يبقى أي مفتاح في الصفحة
+        plugin.isoClose().catch(() => {});
+      }
+
+      mark(6);
+      const q = new URL(r.url).searchParams;
+      const v = await api(`/api/nfc/sun/verify?picc_data=${encodeURIComponent(q.get('picc_data'))}&cmac=${encodeURIComponent(q.get('cmac'))}`);
+      if (!['authentic', 'unregistered', 'inactive'].includes(v.status)) throw Object.assign(new Error('البطاقة كُتبت لكن الخادم لم يقبل رابطها (' + v.status + '). لا تستخدمها، وأرسل لنا معرّفها.'), { after: true });
+
+      let linked = '';
+      if (withLink) {
+        mark(7);
+        const issued = await api('/api/nfc/cards/issue', 'POST', { uid: tag.uid, studentId: studentNo, cardType: 'ntag424' });
+        linked = `<br>ربطت بـ ${esc(issued.user?.name || studentNo)}`;
+        $('studentNo').value = '';
+      }
+      renderSteps(withLink ? 8 : 7, 0, withLink);
+      done++; $('doneCount').textContent = done;
+      setTap('', 'تمت التهيئة', 'ارفع البطاقة');
+      result(true, `<i class="ri-shield-check-line"></i> البطاقة أصلية وجاهزة<br><span class="pv-mono">${esc(tag.uid.replace(/(..)(?=.)/g, '$1 '))}</span>${linked}`);
+      try { navigator.vibrate && navigator.vibrate(60); } catch { /* اختياري */ }
+    } catch (e) {
+      renderSteps(step || 1, step || 1, withLink);
+      setTap('', 'لم تكتمل التهيئة', 'ارفع البطاقة');
+      if (e.alreadyProvisioned) {
+        // مبرمجة من قبل (أو اكتملت قبل انقطاع الاتصال): نتحقق من الرابط الذي قرأه الهاتف عند اللمس
+        let state = '';
+        if (tag.sun) {
+          try {
+            const v = await api(`/api/nfc/sun/verify?picc_data=${encodeURIComponent(tag.sun.picc_data)}&cmac=${encodeURIComponent(tag.sun.cmac)}`);
+            state = ['authentic', 'unregistered', 'inactive'].includes(v.status) ? 'ok' : v.status;
+          } catch { /* نعرض الرسالة العامة */ }
+        }
+        if (state === 'ok') {
+          setTap('', 'البطاقة مبرمجة وأصلية', 'ارفع البطاقة');
+          result(true, '<i class="ri-shield-check-line"></i> هذه البطاقة مبرمجة من قبل، ورابطها أصلي. لا تحتاج تهيئة.' + (withLink ? '<br>اربطها بالطالب من صفحة «بطاقات الطلاب».' : ''));
+        } else {
+          result(false, '<i class="ri-error-warning-line"></i> هذه البطاقة مبرمجة من قبل بمفاتيح أخرى، ولم يتغير فيها شيء. لا تستخدمها في الحضور.');
+        }
+      } else {
+        const hint = step >= 1 && step <= 5 ? '<br>أعد وضع البطاقة نفسها واضغط «البطاقة التالية»: التهيئة تكمل من حيث توقفت.' : '';
+        result(false, `<i class="ri-error-warning-line"></i> ${esc(e.message)}${hint}`);
+      }
+    } finally {
+      await CBSNfc.stop().catch(() => {});
+      show('result', true); show('nextBtn', true);
+    }
+  }
+
+  $('startBtn').addEventListener('click', begin);
+  $('nextBtn').addEventListener('click', waitForCard);
+  $('stopBtn').addEventListener('click', async () => {
+    await CBSNfc.stop().catch(() => {});
+    show('run', false); show('setup', true);
+  });
+  window.addEventListener('pagehide', () => { CBSNfc.stop().catch(() => {}); });
+  init();
+</script>
+</body>
+</html>

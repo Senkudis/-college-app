@@ -6,51 +6,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>بطاقات الاستذكار الذكية | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
   <style>
-    .flashcard-scene {
-      perspective: 1200px;
-      margin: 20px auto;
-      max-width: 580px;
-      width: 100%;
-      min-height: 320px;
+    /* الوجهان في خلية الشبكة نفسها: ارتفاع البطاقة = ارتفاع الوجه الأطول.
+       كانا position:absolute فوق صندوق بارتفاع ثابت، فيخرج النص الطويل من
+       البطاقة ويغطي أزرار التقييم (وعلى الهاتف كان الصندوق ينكمش إلى 68px). */
+    .flashcard-scene { perspective:1200px; margin:16px auto; max-width:580px; width:100%; }
+    #flashcardBox {
+      display:grid; position:relative; width:100%; min-height:0; height:auto; padding:0;
+      transform-style:preserve-3d; -webkit-transform-style:preserve-3d;
+      transition:transform .55s cubic-bezier(.4,0,.2,1); cursor:pointer;
+      border-radius:var(--radius-xl); -webkit-tap-highlight-color:transparent; outline-offset:4px;
     }
-    .flashcard-box {
-      width: 100%;
-      min-height: 320px;
-      position: relative;
-      transform-style: preserve-3d;
-      transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-      cursor: pointer;
-      border-radius: var(--radius-xl);
-    }
-    .flashcard-box.flipped {
-      transform: rotateY(180deg);
-    }
+    #flashcardBox.flipped { transform:rotateY(180deg); }
     .flashcard-face {
-      position: absolute;
-      inset: 0;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
-      border-radius: var(--radius-xl);
-      padding: 32px 24px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      box-shadow: 0 12px 36px rgba(0,0,0,0.08);
-      border: 2px solid var(--border);
-      background: var(--bg-card);
+      grid-area:1 / 1; position:relative; min-height:300px;
+      backface-visibility:hidden; -webkit-backface-visibility:hidden;
+      border-radius:var(--radius-xl); padding:22px 20px 18px;
+      display:flex; flex-direction:column; gap:14px;
+      box-shadow:0 10px 30px rgba(0,0,0,.08); border:1.5px solid var(--border); background:var(--bg-card);
     }
-    .flashcard-front {
-      background: linear-gradient(145deg, var(--bg-card), var(--bg-main));
-    }
-    .flashcard-back {
-      transform: rotateY(180deg);
-      background: linear-gradient(145deg, var(--bg-card), var(--primary-light));
-      border-color: var(--primary);
-    }
+    .flashcard-back { transform:rotateY(180deg); border-color:var(--primary); }
+    .fc-face-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .fc-num { font-size:.8rem; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+    @media (prefers-reduced-motion: reduce) { #flashcardBox { transition:none; } }
     .badge-card-type {
       font-size: 0.75rem;
       font-weight: 800;
@@ -64,14 +45,10 @@
       gap: 5px;
     }
     .card-content-text {
-      font-size: 1.15rem;
-      font-weight: 700;
-      line-height: 1.8;
-      color: var(--text-main);
-      text-align: center;
-      margin: auto 0;
-      word-break: break-word;
+      font-size: 1.12rem; font-weight: 700; line-height: 1.85; color: var(--text-main);
+      text-align: center; margin: auto 0; overflow-wrap: anywhere; white-space: pre-line;
     }
+    .card-content-text.long { font-size: 1rem; font-weight: 600; text-align: start; }
     .flip-hint {
       text-align: center;
       font-size: 0.82rem;
@@ -209,25 +186,25 @@
       <div class="flashcard-box" id="flashcardBox" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" onclick="flipCard()">
         <!-- Front -->
         <div class="flashcard-face flashcard-front">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span class="badge-card-type"><i class="ri-question-line"></i> السؤال / المفهوم</span>
-            <span style="font-size:0.8rem; color:var(--text-muted);" id="frontCardNumber">1</span>
+          <div class="fc-face-head">
+            <span class="badge-card-type"><i class="ri-question-line"></i> السؤال</span>
+            <span class="fc-num" id="frontCardNumber">1</span>
           </div>
           <div class="card-content-text" id="cardQuestion">...</div>
           <div class="flip-hint">
-            <i class="ri-repeat-line"></i> انقر على البطاقة لرؤية الإجابة
+            <i class="ri-repeat-line"></i> اضغط على البطاقة لرؤية الإجابة
           </div>
         </div>
 
         <!-- Back -->
         <div class="flashcard-face flashcard-back">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span class="badge-card-type" style="background:var(--success-bg); color:var(--success);"><i class="ri-check-line"></i> الإجابة النموذجية</span>
-            <span style="font-size:0.8rem; color:var(--text-muted);" id="backCardNumber">1</span>
+          <div class="fc-face-head">
+            <span class="badge-card-type" style="background:var(--success-bg); color:var(--success);"><i class="ri-check-line"></i> الإجابة</span>
+            <span class="fc-num" id="backCardNumber">1</span>
           </div>
           <div class="card-content-text" id="cardAnswer">...</div>
           <div class="flip-hint">
-            <i class="ri-check-double-line"></i> قيّم مدى استيعابك للمفهوم:
+            <i class="ri-arrow-down-line"></i> كم كانت سهلة عليك؟
           </div>
         </div>
       </div>
@@ -263,12 +240,10 @@
     <!-- Completion Celebration State -->
     <div id="deckCompletedState" style="display:none; text-align:center; padding:50px 20px; background:var(--bg-card); border-radius:var(--radius-xl); border:2px solid var(--success);">
       <div style="font-size:3.5rem; margin-bottom:12px; color:var(--success);"><i class="ri-checkbox-circle-line"></i></div>
-      <h2 style="font-size:1.4rem; font-weight:800; color:var(--text-main); margin-bottom:8px;">أحسنت! أكملت مراجعة هذه المجموعة</h2>
-      <p style="color:var(--text-muted); font-size:0.92rem; margin-bottom:20px;">
-        تم تسجيل تقدمك وتحديث مواعيد المراجعة التكرارية بنجاح (+15 نقطة نشاط أكاديمي).
-      </p>
+      <h2 style="font-size:1.4rem; font-weight:800; color:var(--text-main); margin-bottom:8px;" id="deckCompletedTitle">أحسنت، أنهيت المراجعة</h2>
+      <p style="color:var(--text-muted); font-size:0.92rem; margin-bottom:20px;" id="deckCompletedText"></p>
       <div style="display:flex; justify-content:center; gap:10px;">
-        <button class="btn btn-outline" onclick="restartDeck()"><i class="ri-refresh-line"></i> إعادة من البداية</button>
+        <button class="btn btn-outline" onclick="restartDeck()"><i class="ri-refresh-line"></i> راجع الكل مرة أخرى</button>
         <button class="btn btn-primary" onclick="location.href='/dashboard.html'"><i class="ri-home-line"></i> العودة للرئيسية</button>
       </div>
     </div>
@@ -277,14 +252,52 @@
 
 <div id="toast-container"></div>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
+<div class="modal-overlay" id="fcTopicModal" role="dialog" aria-modal="true" aria-labelledby="fcTopicTitle" onclick="if(event.target===this)closeTopicDialog()">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title" id="fcTopicTitle">ماذا تريد أن تراجع؟</div>
+      <button type="button" class="modal-close" aria-label="إغلاق" onclick="closeTopicDialog()"><i class="ri-close-line"></i></button>
+    </div>
+    <div style="padding:18px 24px;">
+      <label for="fcTopicInput" style="font-size:0.85rem;font-weight:700;color:var(--text-muted);display:block;margin-bottom:6px;">اكتب موضوعاً (مثل: هياكل البيانات — المكدس) أو الصق نص المحاضرة</label>
+      <textarea id="fcTopicInput" class="form-control" rows="6" dir="rtl" style="width:100%;resize:vertical;"></textarea>
+      <p style="font-size:0.78rem;color:var(--text-muted);margin:8px 0 0;">أو اختر مقرراً من القائمة لتوليد البطاقات من محتواه مباشرة.</p>
+    </div>
+    <div style="padding:0 24px 20px;display:flex;gap:10px;justify-content:flex-start;">
+      <button type="button" class="btn btn-primary" onclick="submitTopicDialog()"><i class="ri-sparkling-fill"></i> توليد</button>
+      <button type="button" class="btn btn-outline" onclick="closeTopicDialog()">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
 <script>
   CBS.init({ requireAuth: true });
   const user = CBS.getUser();
-  let currentDeck = [];
+  let currentDeck = [];      // كل بطاقات المجموعة
+  let queue = [];            // ما يُراجع في هذه الجلسة (المستحق فقط)
   let currentCardIndex = 0;
   let isFlipped = false;
+  let deckSubject = null;    // المقرر الذي تُحفظ له مواعيد المراجعة (لا شيء للموضوع اليدوي)
+  let sessionDone = 0;
+
+  /* ===== المراجعة التكرارية (محلياً على الجهاز) =====
+     كانت الأزرار تكتب "إعادة غداً / بعد 3 أيام / بعد 7 أيام" ولا تحفظ شيئاً،
+     فتعود كل البطاقات كل مرة. الآن يُحفظ موعد كل بطاقة ولا تظهر قبل موعدها. */
+  const DAY = 864e5;
+  const RATE_DAYS = { hard: 1, good: 3, easy: 7 };
+  const localDay = (d = new Date()) => d.toLocaleDateString('en-CA');
+  const cardKey = (c) => { let h = 0; const t = c.q + '\u0001' + c.a; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'k' + (h >>> 0).toString(36); };
+  const srLoad = (sid) => { try { return JSON.parse(localStorage.getItem('fc_sr_' + sid) || '{}'); } catch { return {}; } };
+  const srSave = (sid, m) => { try { localStorage.setItem('fc_sr_' + sid, JSON.stringify(m)); } catch {} };
+  const dueCards = (deck, sid) => { const m = srLoad(sid); const now = Date.now(); return deck.filter(c => !m[cardKey(c)] || m[cardKey(c)].due <= now); };
+  function nextDueText(sid) {
+    const m = srLoad(sid); const dues = Object.values(m).map(x => x.due).filter(d => d > Date.now());
+    if (!dues.length) return '';
+    const days = Math.ceil((Math.min(...dues) - Date.now()) / DAY);
+    return days <= 1 ? 'غداً' : days === 2 ? 'بعد يومين' : 'بعد ' + CBS.arCount(days, ['يوم', 'يومين', 'أيام', 'يوماً']);
+  }
 
   async function loadSubjects() {
     try {
@@ -311,11 +324,24 @@
     }
   }
 
+  /* السلسلة تُحسب فعلاً: كانت ثابتة على "1 يوم" وعدّاد اليوم لا يتصفّر أبداً. */
+  function readStats() {
+    let st; try { st = JSON.parse(localStorage.getItem('fc_stats') || '{}'); } catch { st = {}; }
+    const today = localDay(), yesterday = localDay(new Date(Date.now() - DAY));
+    if (st.last !== today && st.last !== yesterday) st.streak = 0;
+    if (st.last !== today) st.today = 0;
+    return { streak: st.streak || 0, today: st.today || 0, last: st.last || null };
+  }
+  function bumpStats() {
+    const st = readStats(), today = localDay();
+    if (st.last !== today) st.streak += 1;
+    st.today += 1; st.last = today;
+    try { localStorage.setItem('fc_stats', JSON.stringify(st)); } catch {}
+  }
   function updateStreakUI() {
-    const streak = parseInt(localStorage.getItem('cbs_flashcard_streak') || '1', 10);
-    const reviewed = parseInt(localStorage.getItem('cbs_flashcard_reviewed_today') || '0', 10);
-    document.getElementById('streakCount').textContent = `${streak} يوم متتالي`;
-    document.getElementById('reviewedToday').textContent = `${reviewed} مراجعة اليوم`;
+    const st = readStats();
+    document.getElementById('streakCount').textContent = st.streak ? CBS.arCount(st.streak, ['يوم واحد متتالٍ', 'يومان متتاليان', 'أيام متتالية', 'يوماً متتالياً']) : 'ابدأ سلسلتك اليوم';
+    document.getElementById('reviewedToday').textContent = st.today ? CBS.arCount(st.today, ['مراجعة واحدة اليوم', 'مراجعتان اليوم', 'مراجعات اليوم', 'مراجعة اليوم']) : 'لا مراجعات اليوم';
   }
 
   async function onSubjectChange() {
@@ -327,26 +353,70 @@
     // Load local stored deck for this subject or generate
     const saved = localStorage.getItem(`deck_${subjectId}`);
     if (saved) {
-      currentDeck = JSON.parse(saved);
-      startDeck(currentDeck);
+      let parsed = []; try { parsed = JSON.parse(saved); } catch {}
+      currentDeck = cleanCards(parsed);
+      deckSubject = subjectId;
+      if (currentDeck.length) startDeck(currentDeck);
+      else { localStorage.removeItem(`deck_${subjectId}`); generateAiCards(); }
     } else {
       generateAiCards();
     }
   }
 
-  async function generateAiCards() {
+  /* بطاقة صالحة = سؤال وإجابة غير فارغين. كان الزر يعلن "نجاحاً" ويعرض
+     بطاقة فارغة 1/1 حين يُرجع النموذج عناصر بلا نص (بند 52 في المراجعة). */
+  function cleanCards(cards) {
+    if (!Array.isArray(cards)) return [];
+    return cards.map(c => ({
+      q: String((c && (c.q || c.question)) || '').trim(),
+      a: String((c && (c.a || c.answer)) || '').trim()
+    })).filter(c => c.q && c.a);
+  }
+
+  /* بلا مقرر محدد لا يوجد ما نولّد منه — نطلب موضوعاً أو نصاً بدل
+     إرسال طلب فارغ للنموذج. */
+  function openTopicDialog() {
+    const modal = document.getElementById('fcTopicModal');
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    document.getElementById('fcTopicInput').value = '';
+    modal.classList.add('show');
+    document.body.classList.add('modal-open');
+    setTimeout(() => document.getElementById('fcTopicInput').focus(), 80);
+  }
+  function closeTopicDialog() {
+    document.getElementById('fcTopicModal').classList.remove('show');
+    document.body.classList.remove('modal-open');
+  }
+  function submitTopicDialog() {
+    const val = document.getElementById('fcTopicInput').value.trim();
+    if (val.length < 3) {
+      CBS.toast('اكتب موضوعاً أو الصق نصاً للمراجعة أولاً', '', 'error');
+      return;
+    }
+    closeTopicDialog();
+    generateAiCards({ manualText: val });
+  }
+
+  async function generateAiCards(opts = {}) {
     const subjectSelect = document.getElementById('subjectSelect');
     const subjectId = subjectSelect.value;
-    const subjectName = subjectSelect.options[subjectSelect.selectedIndex]?.text || 'المادة الأكاديمية';
+    const manualText = (opts.manualText || '').trim();
+
+    if (!subjectId && !manualText) {
+      openTopicDialog();
+      return;
+    }
+    const subjectName = subjectId
+      ? (subjectSelect.options[subjectSelect.selectedIndex]?.text || '')
+      : '';
 
     const btn = document.getElementById('generateAiCardsBtn');
     btn.disabled = true;
     btn.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> جاري التوليد...';
 
     try {
-      // جلب سياق المادة
-      let contextText = '';
-      if (subjectId) {
+      let contextText = manualText;
+      if (subjectId && !contextText) {
         try {
           const cRes = await CBS.apiGet(`/api/ai/subject-context/${subjectId}`);
           const cData = await CBS.readJson(cRes);
@@ -354,21 +424,24 @@
         } catch {}
       }
 
-      const res = await CBS.apiPost('/api/ai/flashcards', {
-        text: contextText,
-        subjectTitle: subjectName
-      });
-      const data = await CBS.readJson(res);
+      const payload = { text: contextText };
+      if (subjectName) payload.subjectTitle = subjectName;
+      // نص قصير مكتوب يدوياً هو "الموضوع" نفسه
+      if (!subjectName && manualText.length < 10) payload.lectureTitle = manualText;
 
-      if (data.success && Array.isArray(data.cards) && data.cards.length > 0) {
-        currentDeck = data.cards;
-        if (subjectId) localStorage.setItem(`deck_${subjectId}`, JSON.stringify(currentDeck));
-        CBS.toast('تم توليد بطاقات المراجعة بنجاح', '', 'success');
+      const res = await CBS.apiPost('/api/ai/flashcards', payload);
+      const data = await CBS.readJson(res);
+      const cards = cleanCards(data.cards);
+
+      if (data.success && cards.length > 0) {
+        currentDeck = cards;
+        deckSubject = subjectId && !manualText ? subjectId : null;
+        if (deckSubject) localStorage.setItem(`deck_${subjectId}`, JSON.stringify(currentDeck));
+        CBS.toast(`تم توليد بطاقات المراجعة (${cards.length})`, '', 'success');
         startDeck(currentDeck);
       } else {
-        // الخادم يشرح السبب (حصة مستنفدة، مادة بلا محتوى، رد غير صالح) —
-        // إخفاؤه خلف رسالة عامة كان يجعل العطل غير قابل للتشخيص
-        const reason = data.message || 'تعذر توليد البطاقات تلقائياً، يرجى المحاولة لاحقاً';
+        // الخادم يشرح السبب (حصة مستنفدة، مادة بلا محتوى، رد غير صالح)
+        const reason = (data.success ? '' : data.message) || 'لم يُعِد كيدي بطاقات صالحة — جرّب موضوعاً أوضح أو مادة بها محتوى نصي';
         CBS.toast(reason, '', 'error');
         console.error('[flashcards/generateAiCards] رد الخادم:', data);
       }
@@ -381,8 +454,11 @@
     }
   }
 
-  function startDeck(deck) {
+  function startDeck(deck, { all = false } = {}) {
     if (!deck || !deck.length) return;
+    queue = deckSubject && !all ? dueCards(deck, deckSubject) : deck.slice();
+    sessionDone = 0;
+    if (!queue.length) { completeDeck(true); return; }
     currentCardIndex = 0;
     document.getElementById('deckEmptyState').style.display = 'none';
     document.getElementById('deckCompletedState').style.display = 'none';
@@ -392,28 +468,30 @@
   }
 
   function showCard(idx) {
-    if (idx >= currentDeck.length) {
-      completeDeck();
+    if (idx >= queue.length) {
+      completeDeck(false);
       return;
     }
-    const card = currentDeck[idx];
+    const card = queue[idx];
     isFlipped = false;
     const box = document.getElementById('flashcardBox');
     box.classList.remove('flipped');
 
-    document.getElementById('cardQuestion').textContent = card.q || card.question || '';
-    document.getElementById('cardAnswer').textContent = card.a || card.answer || '';
-    document.getElementById('frontCardNumber').textContent = `${idx + 1} / ${currentDeck.length}`;
-    document.getElementById('backCardNumber').textContent = `${idx + 1} / ${currentDeck.length}`;
+    const q = document.getElementById('cardQuestion'), a = document.getElementById('cardAnswer');
+    q.textContent = card.q; a.textContent = card.a;
+    q.classList.toggle('long', card.q.length > 140); a.classList.toggle('long', card.a.length > 140);
+    document.getElementById('frontCardNumber').textContent = `${idx + 1} / ${queue.length}`;
+    document.getElementById('backCardNumber').textContent = `${idx + 1} / ${queue.length}`;
     document.getElementById('masteryControls').style.display = 'none';
 
     // Progress bar
-    const pct = Math.round(((idx) / currentDeck.length) * 100);
+    const pct = Math.round((idx / queue.length) * 100);
     document.getElementById('deckProgressBar').style.width = `${pct}%`;
-    document.getElementById('deckProgressLabel').textContent = `${idx + 1} / ${currentDeck.length}`;
+    document.getElementById('deckProgressLabel').textContent = `${idx + 1} / ${queue.length}`;
   }
 
   function flipCard() {
+    if (!queue[currentCardIndex] || document.getElementById('flashcardScene').style.display === 'none') return;
     isFlipped = !isFlipped;
     const box = document.getElementById('flashcardBox');
     box.classList.toggle('flipped', isFlipped);
@@ -424,16 +502,25 @@
   }
 
   function rateCard(rating) {
+    const card = queue[currentCardIndex];
+    if (!card || !isFlipped) return;
     CBS.haptic('light');
-    let reviewed = parseInt(localStorage.getItem('cbs_flashcard_reviewed_today') || '0', 10);
-    localStorage.setItem('cbs_flashcard_reviewed_today', String(reviewed + 1));
-    updateStreakUI();
-
+    if (deckSubject) {
+      const m = srLoad(deckSubject);
+      m[cardKey(card)] = { due: Date.now() + RATE_DAYS[rating] * DAY, r: rating };
+      srSave(deckSubject, m);
+    }
+    bumpStats(); updateStreakUI(); sessionDone++;
     currentCardIndex++;
     showCard(currentCardIndex);
   }
 
-  function completeDeck() {
+  function completeDeck(nothingDue) {
+    const next = deckSubject ? nextDueText(deckSubject) : '';
+    document.getElementById('deckCompletedTitle').textContent = nothingDue ? 'لا توجد بطاقات مستحقة الآن' : 'أحسنت، أنهيت المراجعة';
+    document.getElementById('deckCompletedText').textContent = nothingDue
+      ? (next ? `راجعت كل بطاقات هذه المادة. المراجعة القادمة ${next}.` : 'راجعت كل بطاقات هذه المادة.')
+      : `راجعت ${CBS.arCount(sessionDone, ['بطاقة واحدة', 'بطاقتين', 'بطاقات', 'بطاقة'])}.` + (next ? ` المراجعة القادمة ${next}.` : '');
     document.getElementById('flashcardScene').style.display = 'none';
     document.getElementById('masteryControls').style.display = 'none';
     document.getElementById('deckProgressContainer').style.display = 'none';
@@ -442,7 +529,7 @@
   }
 
   function restartDeck() {
-    startDeck(currentDeck);
+    startDeck(currentDeck, { all: true });
   }
 
   function resetScene() {

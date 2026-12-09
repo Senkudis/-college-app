@@ -10,9 +10,9 @@
   <link rel="manifest" href="/manifest.json">
   <title>لوحة الإدارة | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
 
 
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
@@ -221,10 +221,10 @@
   حقوق النشر &copy; <span id="year"></span> جامعة النصر التقنية &nbsp;|&nbsp; تطوير: ضياء الدين إبراهيم
 </footer>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
-<script src="/js/home.js?v=2026110101"></script>
-<script src="/js/socket-client.js?v=2026110101" defer></script>
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
+<script src="/js/home.js?v=2026120801"></script>
+<script src="/js/socket-client.js?v=2026120801" defer></script>
 <script>
   CBS.init({ requireRoles: ['dean', 'admin'] });
 
@@ -252,7 +252,7 @@
     H.kpis([
       { val: '—', label: 'الطلاب', href: '/manage-users.html' },
       { val: '—', label: 'متوسط الحضور', href: '/reports.html' },
-      { val: '—', label: 'بحاجة لمتابعة', href: '/reports.html' }
+      { val: '—', label: 'في خطر أو تحت المتابعة', href: '/reports.html' }
     ]);
     const [home, sum, overdue, batchesData, notifs] = await Promise.all([
       H.get('/api/reports/home'),
@@ -268,6 +268,12 @@
       rows.push(H.row({ href: '/pending-registrations.html', icon: 'ri-user-add-line', tone: 'warning', title: 'طلبات تسجيل جديدة', meta: 'بانتظار القبول أو الرفض', chip: String(home.pendingRegistrations), chipTone: 'warning' }));
       H.badges['/pending-registrations.html'] = home.pendingRegistrations;
     }
+    if (home?.pendingExcuses) {
+      rows.push(H.row({ href: '/excuses.html', icon: 'ri-file-shield-2-line', tone: 'info', title: 'أعذار غياب', meta: 'بانتظار الاعتماد أو الرفض', chip: String(home.pendingExcuses), chipTone: 'info' }));
+    }
+    if (home?.pendingDeletions) {
+      rows.push(H.row({ href: '/manage-users.html', icon: 'ri-user-unfollow-line', tone: 'danger', title: 'طلبات حذف حسابات', meta: 'تُنفَّذ تلقائياً بعد 30 يوماً بلا قرار', chip: String(home.pendingDeletions), chipTone: 'danger' }));
+    }
     if (home?.pendingReports?.count) {
       const late = home.pendingReports.overdue;
       rows.push(H.row({ href: '/moderation.html', icon: 'ri-flag-line', tone: 'danger', title: 'بلاغات محتوى', meta: late ? `${late} تجاوز مهلة 24 ساعة` : 'يجب البتّ خلال 24 ساعة', chip: String(home.pendingReports.count), chipTone: 'danger' }));
@@ -275,7 +281,7 @@
     }
     const overdueCount = overdue?.totalOverdueStudents ?? 0;
     if (overdueCount) {
-      rows.push(H.row({ href: '/financials.html', icon: 'ri-money-dollar-circle-line', tone: 'warning', title: 'متأخرات مالية', meta: 'طلاب تجاوزوا موعد السداد', chip: String(overdueCount), chipTone: 'warning' }));
+      rows.push(H.row({ href: '/financials.html?tab=registry&overdue=1', icon: 'ri-money-dollar-circle-line', tone: 'warning', title: 'متأخرات مالية', meta: 'طلاب تجاوزوا موعد السداد', chip: String(overdueCount), chipTone: 'warning' }));
     }
     document.getElementById('hmFocusList').innerHTML = rows.length
       ? rows.join('')
@@ -287,9 +293,9 @@
     if (sum) {
       const att = sum.healthStatus === 'no_data' ? null : sum.avgAttendance;
       H.kpis([
-        { val: sum.totalStudents ?? 0, label: 'الطلاب', href: '/manage-users.html' },
+        { val: sum.totalStudents ?? 0, label: 'الطلاب المقيّدون', href: '/manage-users.html' },
         { val: att == null ? '—' : att + '%', label: 'متوسط الحضور', href: '/reports.html', tone: H.attendanceTone(att) },
-        { val: sum.atRiskCount ?? 0, label: 'بحاجة لمتابعة', href: '/reports.html', tone: sum.atRiskCount ? 'danger' : '' }
+        { val: sum.atRiskCount ?? 0, label: 'في خطر أو تحت المتابعة', href: '/reports.html', tone: sum.atRiskCount ? 'danger' : '' }
       ]);
     }
 

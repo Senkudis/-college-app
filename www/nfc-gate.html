@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <script>if(localStorage.getItem('darkMode')==='true' || (!localStorage.getItem('darkMode') && window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.setAttribute('data-theme', 'dark');}</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>البوابة | كلية النصر التقنية</title>
+  <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
+  <style>
+    .ng-beta { display:inline-block; margin-inline-start:6px; padding:2px 8px; border-radius:999px; font-size:.68rem; font-weight:800; vertical-align:middle; color:var(--warning-text); background:var(--warning-bg); }
+    .ng-hidden { display:none !important; }
+    .ng-stats { display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:14px; }
+    @media (min-width:720px) { .ng-stats { grid-template-columns:repeat(4, 1fr); } }
+    .ng-stat { background:var(--bg-card); border:1px solid var(--border); border-radius:16px; padding:14px; }
+    .ng-stat .v { font-size:1.7rem; font-weight:900; color:var(--text-main); line-height:1.1; font-variant-numeric:tabular-nums; }
+    .ng-stat .l { font-size:.8rem; font-weight:700; color:var(--text-muted); margin-top:4px; display:flex; align-items:center; gap:6px; }
+    .ng-stat[data-tone="success"] .v { color:var(--success-text); }
+    .ng-stat[data-tone="danger"] .v { color:var(--danger-text); }
+    .ng-sec { display:flex; align-items:center; gap:8px; margin:16px 2px 8px; font-weight:800; color:var(--text-main); }
+    .ng-sec small { font-weight:600; color:var(--text-muted); }
+    .ng-live { width:8px; height:8px; border-radius:50%; background:var(--success); box-shadow:0 0 0 0 var(--success); animation:ngPulse 2s infinite; }
+    @keyframes ngPulse { 0% { box-shadow:0 0 0 0 rgba(16,185,129,.5); } 70% { box-shadow:0 0 0 8px rgba(16,185,129,0); } 100% { box-shadow:0 0 0 0 rgba(16,185,129,0); } }
+    .ng-ev { display:flex; align-items:center; gap:12px; padding:12px 14px; border-bottom:1px solid var(--border); }
+    .ng-ev:last-child { border-bottom:0; }
+    .ng-ev.fresh { animation:ngIn .5s ease-out; }
+    @keyframes ngIn { from { background:var(--primary-light); } to { background:transparent; } }
+    .ng-dot { width:36px; height:36px; flex:0 0 36px; border-radius:12px; display:grid; place-items:center; font-size:1.1rem; }
+    .ng-dot.allow { background:var(--success-bg); color:var(--success-text); }
+    .ng-dot.deny { background:var(--danger-bg); color:var(--danger-text); }
+    .ng-ev-body { flex:1; min-width:0; }
+    .ng-ev-title { font-weight:800; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .ng-ev-meta { font-size:.78rem; color:var(--text-muted); margin-top:2px; }
+    .ng-ev-time { font-size:.78rem; color:var(--text-muted); font-variant-numeric:tabular-nums; text-align:end; white-space:nowrap; }
+    .ng-mono { font-family:ui-monospace, monospace; direction:ltr; unicode-bidi:isolate; }
+    .ng-reader { background:var(--bg-card); border:1px solid var(--border); border-radius:16px; padding:14px; margin-bottom:10px; }
+    .ng-reader-head { display:flex; align-items:center; gap:10px; }
+    .ng-reader-head .t { flex:1; min-width:0; }
+    .ng-reader-head .t b { display:block; color:var(--text-main); }
+    .ng-reader-head .t small { color:var(--text-muted); }
+    .ng-status { display:inline-flex; align-items:center; gap:6px; font-size:.75rem; font-weight:800; padding:4px 10px; border-radius:999px; }
+    .ng-status::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
+    .ng-status.on { color:var(--success-text); background:var(--success-bg); }
+    .ng-status.off { color:var(--text-muted); background:var(--bg-hover); }
+    .ng-status.dis { color:var(--danger-text); background:var(--danger-bg); }
+    .ng-reader-meta { font-size:.8rem; color:var(--text-muted); line-height:1.9; margin:10px 0; }
+    .ng-reader-acts { display:flex; flex-wrap:wrap; gap:8px; }
+    .ng-reader-acts .ui-act { flex:1 1 auto; justify-content:center; }
+    .ng-field { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+    .ng-field > span { font-size:.82rem; font-weight:700; color:var(--text-muted); }
+    .ng-field input, .ng-field select { min-height:46px; border-radius:12px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-main); padding:0 12px; font-family:inherit; font-size:.95rem; }
+    .ng-row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .ng-checks { display:flex; flex-wrap:wrap; gap:8px; }
+    .ng-checks label { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:1px solid var(--border); border-radius:999px; font-size:.84rem; font-weight:700; color:var(--text-main); cursor:pointer; }
+    .ng-checks input { accent-color:var(--primary); min-height:0; height:18px; width:18px; padding:0; margin:0; }
+    .ng-key { direction:ltr; font-family:ui-monospace, monospace; font-size:.8rem; word-break:break-all; background:var(--bg-hover); color:var(--text-main); border-radius:12px; padding:12px; user-select:all; }
+    .ng-warn { font-size:.82rem; color:var(--warning-text); background:var(--warning-bg); border-radius:12px; padding:10px 12px; margin:10px 0; line-height:1.8; }
+    .ng-help { font-size:.82rem; color:var(--text-muted); line-height:1.8; margin:0 0 12px; }
+
+    /* ===== الهاتف كبوابة ===== */
+    .ng-kiosk { position:fixed; inset:0; z-index:10050; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px;
+      padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); background:#0b1220; color:#fff; text-align:center; transition:background .25s; }
+    .ng-kiosk.allow { background:#065f46; }
+    .ng-kiosk.deny { background:#7f1d1d; }
+    .ng-ne { padding:12px 14px; border-bottom:1px solid var(--border-color); }
+    .ng-ne:last-child { border-bottom:0; }
+    .ng-ne-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .ng-ne-top b { font-size:.92rem; }
+    .ng-ne-lec { font-size:.8rem; color:var(--text-muted); margin-top:4px; line-height:1.7; }
+    .ng-ne-n { font-size:.75rem; font-weight:800; border-radius:999px; padding:2px 10px; background:var(--warning-bg, #fef3c7); color:var(--warning-text, #92400e); white-space:nowrap; }
+    .ng-sec-note { font-size:.78rem; color:var(--text-muted); margin:-4px 2px 8px; line-height:1.7; }
+    .ng-kiosk-top { position:absolute; top:calc(14px + env(safe-area-inset-top)); inset-inline:16px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .ng-kiosk-top b { font-size:.95rem; opacity:.9; }
+    .ng-kiosk-x { width:44px; height:44px; border-radius:14px; border:0; background:rgba(255,255,255,.14); color:#fff; font-size:1.3rem; display:grid; place-items:center; }
+    .ng-ring { width:min(62vw, 260px); height:min(62vw, 260px); border-radius:50%; display:grid; place-items:center; border:6px solid rgba(255,255,255,.22); font-size:min(24vw, 96px); }
+    .ng-kiosk.idle .ng-ring { animation:ngBreath 2.2s ease-in-out infinite; }
+    @keyframes ngBreath { 50% { transform:scale(.94); border-color:rgba(255,255,255,.45); } }
+    .ng-kiosk.allow .ng-ring, .ng-kiosk.deny .ng-ring { border-color:rgba(255,255,255,.9); background:rgba(255,255,255,.12); }
+    .ng-k-title { font-size:clamp(1.5rem, 7vw, 2.4rem); font-weight:900; line-height:1.3; }
+    .ng-k-sub { font-size:1rem; opacity:.85; min-height:1.4em; }
+    .ng-k-dir { position:relative; overflow:hidden; display:inline-flex; align-items:center; gap:10px; font-weight:800; font-family:inherit; color:#fff; user-select:none; -webkit-user-select:none; touch-action:none; -webkit-touch-callout:none; }
+    #kiosk .ng-k-dir { border-radius:999px !important; padding:12px 24px !important; font-size:1.15rem !important; border:2px solid transparent !important; min-height:52px; }
+    #kiosk .ng-k-dir i { font-size:1.4rem; }
+    #kiosk .ng-k-dir[data-dir="in"]  { background:rgba(16,185,129,.22) !important; border-color:#34d399 !important; color:#d1fae5 !important; }
+    #kiosk .ng-k-dir[data-dir="out"] { background:rgba(245,158,11,.22) !important; border-color:#fbbf24 !important; color:#fef3c7 !important; }
+    .ng-k-dir .ri-lock-line { font-size:1rem !important; opacity:.7; }
+    .ng-k-dir > * { position:relative; }
+    .ng-k-dir::before { content:''; position:absolute; inset:0; background:rgba(255,255,255,.22); transform:scaleX(0); transform-origin:right; }
+    .ng-k-dir.holding::before { transform:scaleX(1); transition:transform 1.2s linear; }
+    .ng-gate-pick { display:block; width:100%; text-align:inherit; font:inherit; color:inherit; cursor:pointer; }
+    .ng-gate-pick .ng-reader-head { margin:0; }
+    .ng-gate-pick:active { transform:scale(.99); }
+    .ng-k-dir-hint { font-size:.8rem; opacity:.7; min-height:1.2em; }
+    .ng-k-manual { display:flex; gap:8px; width:min(92vw, 380px); }
+    .ng-k-manual input { flex:1; min-width:0; min-height:46px; border-radius:12px; border:0; padding:0 12px; direction:ltr; font-family:ui-monospace, monospace; text-transform:uppercase; }
+    .ng-k-manual button { min-width:56px; border:0; border-radius:12px; background:#fff; color:#0b1220; font-weight:800; }
+    .ng-k-note { font-size:.8rem; opacity:.7; max-width:340px; line-height:1.7; }
+
+    /* رأس الشاشة: اسم البوابة والساعة */
+    .ng-k-head { display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-width:0; }
+    .ng-k-head b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:58vw; }
+    #kClock { font-size:.82rem; opacity:.7; font-variant-numeric:tabular-nums; }
+    .ng-k-tools { display:flex; gap:8px; }
+    .ng-kiosk-x { cursor:pointer; transition:background .15s, transform .1s; }
+    .ng-kiosk-x:active { transform:scale(.94); }
+    .ng-kiosk-x[aria-pressed="true"] { background:rgba(255,255,255,.3); }
+
+    /* حالة «جاري التحقق» بين قراءة البطاقة ورد الخادم */
+    .ng-kiosk.busy .ng-ring { border-color:rgba(255,255,255,.5); border-top-color:#fff; animation:ngSpin .8s linear infinite; }
+    .ng-kiosk.busy .ng-ring i { animation:ngSpin .8s linear infinite reverse; }
+    @keyframes ngSpin { to { transform:rotate(360deg); } }
+    .ng-kiosk.allow .ng-ring, .ng-kiosk.deny .ng-ring { animation:ngPop .28s cubic-bezier(.2,.9,.3,1.3); }
+    @keyframes ngPop { from { transform:scale(.82); } to { transform:none; } }
+
+    /* عند ظهور بطاقة الشخص تصغر الحلقة لتتسع الشاشة لبياناته */
+    .ng-kiosk.has-card { justify-content:flex-start; padding-top:calc(84px + env(safe-area-inset-top)); gap:14px; }
+    .ng-kiosk.has-card .ng-ring { width:84px; height:84px; font-size:44px; border-width:4px; }
+    .ng-kiosk.has-card .ng-k-title { font-size:clamp(1.3rem, 5.5vw, 1.8rem); }
+    .ng-k-card { width:min(92vw, 440px); background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.18);
+      border-radius:22px; padding:18px; text-align:start; animation:ngCardIn .25s ease-out; }
+    @keyframes ngCardIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+    .ng-k-id { display:flex; align-items:center; gap:14px; }
+    .ng-k-av { width:64px; height:64px; flex:0 0 64px; border-radius:50%; display:grid; place-items:center;
+      font-size:1.7rem; font-weight:900; background:#fff; color:#0b1220; }
+    .ng-k-av { position:relative; overflow:hidden; }
+    .ng-k-av img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    /* بالصورة يكبر الإطار: البوّاب يقارن الوجه بمن يحمل البطاقة */
+    .ng-k-av.has-photo { width:104px; height:130px; flex-basis:104px; border-radius:18px; border:3px solid #fff; }
+    .ng-kiosk.allow .ng-k-av { color:#065f46; }
+    .ng-kiosk.deny .ng-k-av { color:#7f1d1d; }
+    .ng-k-who { min-width:0; display:flex; flex-direction:column; gap:4px; }
+    .ng-k-who b { font-size:clamp(1.2rem, 5vw, 1.55rem); font-weight:900; line-height:1.35; overflow-wrap:anywhere; }
+    .ng-k-who span { font-size:.88rem; opacity:.85; }
+    .ng-k-mis { margin-top:14px; width:100%; min-height:46px; display:flex; align-items:center; justify-content:center; gap:8px; border-radius:14px; border:1px solid rgba(255,255,255,.55); background:rgba(0,0,0,.18); color:#fff; font:inherit; font-weight:800; cursor:pointer; }
+    .ng-k-mis:disabled { opacity:.6; cursor:default; }
+    .ng-k-facts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:16px 0 0; }
+    .ng-k-facts div { background:rgba(0,0,0,.16); border-radius:14px; padding:10px 12px; min-width:0; }
+    .ng-k-facts div.wide { grid-column:1 / -1; }
+    .ng-k-facts dt { font-size:.72rem; opacity:.75; margin:0 0 3px; }
+    .ng-k-facts dd { margin:0; font-size:1rem; font-weight:800; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+    .ng-k-facts dd.ltr { direction:ltr; text-align:end; }
+
+    /* آخر المرور (أسفل الشاشة) */
+    .ng-k-recent { position:absolute; bottom:calc(12px + env(safe-area-inset-bottom)); inset-inline:12px; display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
+    .ng-k-recent::-webkit-scrollbar { display:none; }
+    .ng-k-recent span { flex:0 0 auto; display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px;
+      background:rgba(255,255,255,.1); font-size:.76rem; white-space:nowrap; max-width:200px; overflow:hidden; text-overflow:ellipsis; }
+    .ng-k-recent i { font-size:.9rem; }
+    .ng-k-recent .ok i { color:#34d399; }
+    .ng-k-recent .no i { color:#f87171; }
+    .ng-kiosk.has-card .ng-k-recent, .ng-kiosk.has-card #kDirWrap, .ng-kiosk.has-card .ng-k-note { display:none; }
+    @media (max-height:640px) { .ng-k-recent { display:none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .ng-kiosk.busy .ng-ring, .ng-kiosk.busy .ng-ring i, .ng-kiosk.allow .ng-ring, .ng-kiosk.deny .ng-ring, .ng-k-card, .ng-kiosk.idle .ng-ring { animation:none; }
+    }
+  </style>
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+
+<header class="main-header">
+  <div class="header-brand">
+    <img src="/assets/logo.png" class="header-logo" alt="شعار كلية النصر التقنية - جامعة النصر التقنية">
+    <div class="header-title-group">
+      <strong>كلية النصر التقنية</strong>
+      <small>النظام الجامعي المتكامل</small>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn-icon" onclick="CBS.toggleDark()" title="الوضع الليلي" aria-label="تبديل الوضع الليلي"><i class="ri-moon-line" id="themeIcon"></i></button>
+    <button class="btn-icon" onclick="CBS.goHome()" title="الرئيسية" aria-label="الرئيسية"><i class="ri-home-4-line"></i></button>
+  </div>
+</header>
+
+<div class="page-content">
+  <div class="welcome-banner" style="--page-accent:#0f766e">
+    <div class="welcome-banner-icon-wrap"><i class="ri-door-open-line welcome-banner-icon"></i></div>
+    <div class="welcome-banner-body">
+      <h2>البوابة <span class="ng-beta">تجريبي</span></h2>
+      <p>الدخول والخروج ببطاقة الجامعة: القارئات والسجل الحي</p>
+    </div>
+  </div>
+
+  <div id="flagOff" class="ng-hidden"></div>
+
+  <div id="mainView" class="ng-hidden">
+    <div class="ui-seg" id="tabs" role="tablist">
+      <button type="button" class="active" data-tab="live" role="tab">لوحة البوابة</button>
+      <button type="button" data-tab="readers" role="tab">القارئات</button>
+    </div>
+
+    <!-- ===== اللوحة ===== -->
+    <section id="tab-live">
+      <div class="ng-stats">
+        <div class="ng-stat" data-tone="success"><div class="v" id="sInside">–</div><div class="l"><i class="ri-building-2-line"></i> داخل الكلية الآن</div></div>
+        <div class="ng-stat"><div class="v" id="sAllow">–</div><div class="l"><i class="ri-checkbox-circle-line"></i> سماح اليوم</div></div>
+        <div class="ng-stat" data-tone="danger"><div class="v" id="sDeny">–</div><div class="l"><i class="ri-close-circle-line"></i> رفض اليوم</div></div>
+        <div class="ng-stat"><div class="v" id="sReaders">–</div><div class="l"><i class="ri-rfid-line"></i> قارئات متصلة</div></div>
+      </div>
+
+      <div id="alertsBox"></div>
+      <div id="noEntryBox"></div>
+
+      <div class="ng-sec"><span class="ng-live" aria-hidden="true"></span> السجل الحي <small id="liveNote"></small></div>
+      <div class="ui-chips" id="decChips">
+        <button type="button" class="ui-chip active" data-d="">الكل</button>
+        <button type="button" class="ui-chip" data-d="allow">سماح</button>
+        <button type="button" class="ui-chip" data-d="deny">رفض</button>
+      </div>
+      <div class="ui-card" style="padding:0;overflow:hidden" id="feed"></div>
+    </section>
+
+    <!-- ===== القارئات ===== -->
+    <section id="tab-readers" class="ng-hidden">
+      <p class="ng-help">القارئ الثابت (ESP32 مع PN532) يتصل بالخادم بمفتاح خاص به. ويمكن تشغيل هاتف أندرويد كقارئ بوابة مؤقت للعرض والتجربة.</p>
+      <button type="button" class="ui-primary" style="width:100%;min-height:50px;margin-bottom:12px" onclick="openReaderForm()"><i class="ri-add-line"></i> إضافة قارئ</button>
+      <div id="readerList"></div>
+    </section>
+  </div>
+
+  <!-- حساب البوّاب: اختيار القارئ ثم وضع البوابة، بلا لوحة ولا سجل -->
+  <div id="gateView" class="ng-hidden">
+    <div class="ng-sec">اختر القارئ الذي ستشغّله من هذا الهاتف</div>
+    <div id="gateReaders"></div>
+  </div>
+</div>
+
+<!-- نموذج القارئ -->
+<div class="modal-overlay" id="readerModal" role="dialog" aria-modal="true" aria-labelledby="rmTitle">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title" id="rmTitle">قارئ جديد</h3>
+      <button class="modal-close" onclick="CBS.closeModal('readerModal')" aria-label="إغلاق"><i class="ri-close-line"></i></button>
+    </div>
+    <div class="modal-body" style="padding:16px 24px 22px;overflow-y:auto">
+      <label class="ng-field"><span>الاسم</span><input type="text" id="rName" maxlength="80" placeholder="البوابة الرئيسية"></label>
+      <label class="ng-field"><span>المكان (اختياري)</span><input type="text" id="rLocation" maxlength="120" placeholder="المدخل الشمالي"></label>
+      <div class="ng-row2">
+        <label class="ng-field"><span>النوع</span>
+          <select id="rType"><option value="esp32">ESP32 ثابت</option><option value="phone">هاتف</option><option value="usb">قارئ USB</option></select></label>
+        <label class="ng-field"><span>الاتجاه</span>
+          <select id="rDirection"><option value="both">دخول وخروج</option><option value="in">دخول فقط</option><option value="out">خروج فقط</option></select></label>
+      </div>
+      <div class="ng-field"><span>المسموح لهم</span>
+        <div class="ng-checks" id="rRoles">
+          <label><input type="checkbox" value="student" checked> طلاب</label>
+          <label><input type="checkbox" value="leader" checked> ليدرز</label>
+          <label><input type="checkbox" value="doctor"> دكاترة</label>
+          <label><input type="checkbox" value="dean"> عمادة</label>
+          <label><input type="checkbox" value="admin"> مشرفون</label>
+        </div>
+      </div>
+      <div class="ng-field"><span>البوّابون (يشغّلون القارئ من هواتفهم)</span>
+        <div class="ng-checks" id="rOps"></div>
+        <small class="ng-help" id="rOpsNote" style="margin:6px 0 0"></small>
+      </div>
+      <div class="ng-row2">
+        <label class="ng-field"><span>يفتح من (اختياري)</span><input type="time" id="rFrom"></label>
+        <label class="ng-field"><span>إلى</span><input type="time" id="rTo"></label>
+      </div>
+      <div class="ng-field"><span>الأيام (بدون اختيار = كل الأيام)</span>
+        <div class="ng-checks" id="rDays">
+          <label><input type="checkbox" value="0"> الأحد</label><label><input type="checkbox" value="1"> الإثنين</label>
+          <label><input type="checkbox" value="2"> الثلاثاء</label><label><input type="checkbox" value="3"> الأربعاء</label>
+          <label><input type="checkbox" value="4"> الخميس</label><label><input type="checkbox" value="5"> الجمعة</label>
+          <label><input type="checkbox" value="6"> السبت</label>
+        </div>
+      </div>
+      <label class="ng-checks ng-hidden" id="rActiveWrap" style="margin-bottom:12px"><label><input type="checkbox" id="rActive"> القارئ مفعّل</label></label>
+      <button type="button" class="ui-primary" id="rSave" style="width:100%;min-height:50px" onclick="saveReader()"><i class="ri-save-line"></i> حفظ</button>
+    </div>
+  </div>
+</div>
+
+<!-- المفتاح يظهر مرة واحدة -->
+<div class="modal-overlay" id="keyModal" role="dialog" aria-modal="true" aria-labelledby="kmTitle">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 class="modal-title" id="kmTitle">مفتاح القارئ</h3>
+      <button class="modal-close" onclick="closeKey()" aria-label="إغلاق"><i class="ri-close-line"></i></button>
+    </div>
+    <div class="modal-body" style="padding:16px 24px 22px;overflow-y:auto">
+      <div class="ng-warn"><b>يظهر هذا المفتاح مرة واحدة فقط.</b> انسخه الآن وضعه في ملف إعدادات القارئ. إن ضاع، ولّد مفتاحاً جديداً من بطاقة القارئ.</div>
+      <div class="ng-key" id="kmKey"></div>
+      <div style="display:grid;gap:8px;margin-top:12px">
+        <button type="button" class="ui-act" style="justify-content:center" onclick="copyText(document.getElementById('kmKey').textContent, 'تم نسخ المفتاح')"><i class="ri-file-copy-line"></i> نسخ المفتاح</button>
+        <button type="button" class="ui-act" style="justify-content:center" onclick="copyText(configSnippet(), 'تم نسخ إعدادات ESP32')"><i class="ri-code-s-slash-line"></i> نسخ إعدادات ESP32 (config.h)</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- الهاتف كبوابة -->
+<div class="ng-kiosk idle ng-hidden" id="kiosk" role="dialog" aria-modal="true" aria-label="وضع البوابة">
+  <div class="ng-kiosk-top">
+    <div class="ng-k-head"><b id="kReader"></b><span id="kClock"></span></div>
+    <div class="ng-k-tools">
+      <button type="button" class="ng-kiosk-x" id="kSoundBtn" onclick="kToggleSound()" aria-label="كتم الصوت"><i class="ri-volume-up-line"></i></button>
+      <button type="button" class="ng-kiosk-x" onclick="stopKiosk()" aria-label="إغلاق وضع البوابة"><i class="ri-close-line"></i></button>
+    </div>
+  </div>
+  <div class="ng-ring"><i class="ri-rfid-line" id="kIcon"></i></div>
+  <div class="ng-k-title" id="kTitle" role="status" aria-live="assertive">قرّب بطاقتك</div>
+  <div class="ng-k-sub" id="kSub"></div>
+  <div class="ng-k-card ng-hidden" id="kCard">
+    <div class="ng-k-id">
+      <div class="ng-k-av" id="kAv" aria-hidden="true"></div>
+      <div class="ng-k-who"><b id="kName"></b><span id="kRole"></span></div>
+    </div>
+    <dl class="ng-k-facts" id="kFacts"></dl>
+    <button type="button" class="ng-k-mis ng-hidden" id="kMis" onclick="kReportMismatch()"><i class="ri-user-unfollow-line"></i> الصورة لا تطابق حامل البطاقة</button>
+  </div>
+  <div class="ng-hidden" id="kDirWrap">
+    <button type="button" class="ng-k-dir" id="kDir" data-dir="in" aria-describedby="kDirHint"><i class="ri-login-box-line" id="kDirIcon"></i><span id="kDirLabel">دخول</span><i class="ri-lock-line"></i></button>
+    <div class="ng-k-dir-hint" id="kDirHint">للتغيير: اضغط مطولاً</div>
+  </div>
+  <form class="ng-k-manual ng-hidden" id="kManual" onsubmit="event.preventDefault(); kioskCheck({ uid: document.getElementById('kUid').value });">
+    <input type="text" id="kUid" placeholder="04 A1 B2 C3" maxlength="32" autocomplete="off" aria-label="معرّف البطاقة">
+    <button type="submit">فحص</button>
+  </form>
+  <div class="ng-k-note" id="kNote"></div>
+  <div class="ng-k-recent ng-hidden" id="kRecent" aria-label="آخر المرور"></div>
+</div>
+
+<div id="toast-container"></div>
+<footer class="main-footer">
+  جميع الحقوق محفوظة © <span id="year"></span> النظام الجامعي المتكامل
+</footer>
+
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
+<script src="/js/nfc-reader.js?v=2026120801"></script>
+<script>
+  CBS.init({ requireRoles: ['dean', 'admin', 'gate'] });
+  const IS_GATE = CBS.getPrimaryRole() === 'gate';
+  let operators = null; // حسابات البوّابين، تُجلب عند فتح نموذج القارئ
+
+  const esc = (s) => CBS.escapeHTML(String(s ?? ''));
+  const $ = (id) => document.getElementById(id);
+  const show = (id, on) => $(id).classList.toggle('ng-hidden', !on);
+  const fmtTime = (d) => d ? new Date(d).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : '';
+  const fmtAgo = (d) => {
+    if (!d) return 'لم يتصل بعد';
+    const s = Math.round((Date.now() - new Date(d).getTime()) / 1000);
+    if (s < 60) return 'قبل لحظات';
+    if (s < 3600) return `قبل ${Math.round(s / 60)} دقيقة`;
+    if (s < 86400) return `قبل ${Math.round(s / 3600)} ساعة`;
+    return new Date(d).toLocaleDateString('ar-EG-u-nu-latn');
+  };
+  const DIR = { in: 'دخول', out: 'خروج', both: 'دخول وخروج' };
+  const TYPE = { esp32: 'ESP32 ثابت', phone: 'هاتف', usb: 'قارئ USB' };
+  const ROLE = { student: 'طلاب', leader: 'ليدرز', doctor: 'دكاترة', dean: 'عمادة', admin: 'مشرفون' };
+  const DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+  let readers = [], events = [], decFilter = '', editingId = null, pollTimer = null, lastKey = null, tab = 'live';
+
+  async function api(path, method, body) {
+    const res = method ? await CBS.apiPost(path, body || {}, method) : await CBS.apiGet(path);
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || j.success === false) throw Object.assign(new Error(j.message || 'تعذّر تنفيذ الطلب'), { status: res.status });
+    return j;
+  }
+  function copyText(t, msg) {
+    (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => CBS.toast(msg, '', 'success'))
+      .catch(() => CBS.toast('تعذّر النسخ — حدّد النص وانسخه يدوياً', '', 'warning'));
+  }
+
+  document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+    tab = b.dataset.tab;
+    ['live', 'readers'].forEach(t => show('tab-' + t, t === tab));
+    if (tab === 'readers') loadReaders();
+  }));
+  document.querySelectorAll('#decChips .ui-chip').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#decChips .ui-chip').forEach(x => x.classList.toggle('active', x === b));
+    decFilter = b.dataset.d; renderFeed();
+  }));
+
+  /* ===== اللوحة ===== */
+  async function loadSummary() {
+    try {
+      const s = (await api('/api/nfc/gate/summary')).data;
+      $('sInside').textContent = s.inside;
+      $('sAllow').textContent = s.allow;
+      $('sDeny').textContent = s.deny;
+      $('sReaders').textContent = `${s.readers.online}/${s.readers.total}`;
+      $('liveNote').textContent = `· يُحذف السجل تلقائياً بعد ${s.retentionDays} يوماً`;
+      $('alertsBox').innerHTML = s.alerts.length ? `
+        <div class="ng-sec" style="color:var(--danger-text)"><i class="ri-alarm-warning-line"></i> تنبيهات اليوم <small>${s.alerts.length}</small></div>
+        <div class="ui-card" style="padding:0;overflow:hidden">${s.alerts.map(e => evRow(e)).join('')}</div>` : '';
+    } catch (e) { if (e.status !== 401) console.warn(e.message); }
+    loadNoEntry();
+  }
+
+  // حضروا محاضرة بالبطاقة ولم يدخلوا من البوابة اليوم: قائمة مراجعة (نحدّثها كل دقيقة على الأكثر)
+  let noEntryAt = 0;
+  async function loadNoEntry() {
+    if (Date.now() - noEntryAt < 60 * 1000) return;
+    noEntryAt = Date.now();
+    try {
+      const r = (await api('/api/nfc/gate/no-entry')).data;
+      $('noEntryBox').innerHTML = r.total ? `
+        <div class="ng-sec" style="color:var(--warning-text, #92400e)"><i class="ri-user-search-line"></i> حضروا محاضرة ولم يدخلوا من البوابة <small>${r.total}</small></div>
+        <p class="ng-sec-note">للمراجعة لا للعقوبة: قد يكون دخل من مدخل آخر أو قبل تشغيل الجهاز. تكرار الاسم نفسه أياماً متتالية هو ما يستحق السؤال.</p>
+        <div class="ui-card" style="padding:0;overflow:hidden">${r.students.map(s => `<div class="ng-ne">
+          <div class="ng-ne-top"><b>${esc(s.name)}${s.studentId ? ` <bdi class="ng-mono" style="font-weight:600;color:var(--text-muted)">${esc(s.studentId)}</bdi>` : ''}</b>
+            <span class="ng-ne-n">${s.lectures.length === 1 ? 'محاضرة واحدة' : s.lectures.length + ' محاضرات'}</span></div>
+          <div class="ng-ne-lec">${s.lectures.map(l => esc((l.subject || 'محاضرة') + ' · ' + fmtTime(l.at))).join('، ')}</div></div>`).join('')}</div>` : '';
+    } catch (e) { if (e.status !== 401) console.warn(e.message); }
+  }
+
+  async function loadEvents(initial) {
+    try {
+      const since = !initial && events[0] ? `&since=${encodeURIComponent(events[0].at)}` : '';
+      const fresh = (await api(`/api/nfc/gate/events?limit=60${since}`)).data || [];
+      if (initial) events = fresh;
+      else if (fresh.length) { fresh.forEach(e => e._fresh = true); events = [...fresh, ...events].slice(0, 200); }
+      renderFeed();
+      if (!initial && fresh.length) loadSummary();
+    } catch (e) { if (initial) $('feed').innerHTML = CBS.emptyState({ title: 'تعذّر تحميل السجل', text: e.message, icon: 'ri-error-warning-line' }); }
+  }
+
+  function evTitle(e) {
+    if (e.person) return esc(e.person.name);
+    if (e.reason === 'unknown_card') return `بطاقة غير مسجلة · <bdi class="ng-mono">${esc(e.uidSuffix || '')}</bdi>`;
+    return e.uidSuffix ? `بطاقة · <bdi class="ng-mono">${esc(e.uidSuffix)}</bdi>` : 'بطاقة';
+  }
+  function evRow(e) {
+    const allow = e.decision === 'allow';
+    const tags = [];
+    if (e.method === 'offline') tags.push('دون اتصال');
+    if (e.method === 'kiosk') tags.push('هاتف');
+    if ((e.flags || []).includes('offline_mismatch')) tags.push('خالف حكم الخادم');
+    const meta = [allow ? DIR[e.direction] : e.message, e.reader?.name, ...tags].filter(Boolean).map(esc).join(' · ');
+    const link = e.reason === 'unknown_card' && e.uid
+      ? `<a class="ui-act" style="min-height:36px;padding:0 10px;font-size:.8rem" href="/nfc-cards.html?uid=${encodeURIComponent(e.uid)}">ربط</a>` : '';
+    return `<div class="ng-ev${e._fresh ? ' fresh' : ''}">
+      <span class="ng-dot ${allow ? 'allow' : 'deny'}"><i class="${allow ? (e.direction === 'out' ? 'ri-logout-box-r-line' : 'ri-login-box-line') : 'ri-forbid-line'}"></i></span>
+      <div class="ng-ev-body"><div class="ng-ev-title">${evTitle(e)}</div><div class="ng-ev-meta">${meta}</div></div>
+      ${link}<div class="ng-ev-time">${esc(fmtTime(e.clientAt || e.at))}</div></div>`;
+  }
+  function renderFeed() {
+    const list = events.filter(e => !decFilter || e.decision === decFilter);
+    $('feed').innerHTML = list.length ? list.map(evRow).join('')
+      : CBS.emptyState({ title: 'لا أحداث بعد', text: 'كل مسح على القارئات يظهر هنا لحظة حدوثه.', icon: 'ri-door-open-line' });
+    events.forEach(e => delete e._fresh);
+  }
+
+  function startPolling() {
+    clearInterval(pollTimer);
+    pollTimer = setInterval(() => {
+      if (document.hidden || tab !== 'live' || !$('kiosk').classList.contains('ng-hidden')) return;
+      loadEvents(false);
+    }, 3000);
+  }
+
+  /* ===== القارئات ===== */
+  async function loadReaders() {
+    try { readers = (await api('/api/nfc/readers')).data || []; }
+    catch (e) { CBS.toast(e.message, '', 'error'); readers = []; }
+    renderReaders();
+  }
+  function hoursText(h) {
+    if (!h) return 'طوال الوقت';
+    const parts = [];
+    if (h.from && h.to) parts.push(`${h.from} – ${h.to}`);
+    if (h.days?.length) parts.push(h.days.map(d => DAYS[d]).join('، '));
+    return parts.join(' · ') || 'طوال الوقت';
+  }
+  function renderReaders() {
+    const host = $('readerList');
+    if (!readers.length) {
+      host.innerHTML = CBS.emptyState({ title: 'لا توجد قارئات', text: 'أضف قارئاً، ثم ضع مفتاحه في ESP32 أو شغّل هاتفك كبوابة.', icon: 'ri-rfid-line' });
+      return;
+    }
+    host.innerHTML = readers.map(r => {
+      const st = !r.active ? ['dis', 'معطّل'] : r.online ? ['on', 'متصل'] : ['off', 'غير متصل'];
+      return `<div class="ng-reader">
+        <div class="ng-reader-head">
+          <span class="ng-dot ${r.active ? 'allow' : 'deny'}"><i class="${r.type === 'phone' ? 'ri-smartphone-line' : 'ri-rfid-line'}"></i></span>
+          <div class="t"><b>${esc(r.name)}</b><small>${esc(r.location || TYPE[r.type] || '')}</small></div>
+          <span class="ng-status ${st[0]}">${st[1]}</span>
+        </div>
+        <div class="ng-reader-meta">
+          ${esc(TYPE[r.type])} · ${esc(DIR[r.direction])} · ${esc(r.allowedRoles.map(x => ROLE[x] || x).join('، '))}<br>
+          الساعات: ${esc(hoursText(r.hours))}<br>
+          آخر اتصال: ${esc(fmtAgo(r.lastSeenAt))}${r.firmware ? ` · برنامج <span class="ng-mono">${esc(r.firmware)}</span>` : ''}<br>
+          ${r.operators?.length ? `البوّابون: ${r.operators.length}<br>` : ''}اليوم: ${r.today.allow} سماح · ${r.today.deny} رفض · المفتاح <span class="ng-mono">${esc(r.keyPrefix)}…</span>
+        </div>
+        <div class="ng-reader-acts">
+          <button type="button" class="ui-act" onclick="startKiosk('${esc(r._id)}')"><i class="ri-smartphone-line"></i> تشغيل الهاتف كبوابة</button>
+          <button type="button" class="ui-act" onclick="openReaderForm('${esc(r._id)}')"><i class="ri-settings-3-line"></i> تعديل</button>
+          <button type="button" class="ui-act" onclick="rotateKey('${esc(r._id)}')"><i class="ri-key-2-line"></i> مفتاح جديد</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function setChecks(hostId, values) {
+    document.querySelectorAll(`#${hostId} input`).forEach(i => { i.checked = values.includes(i.value); });
+  }
+  const getChecks = (hostId) => [...document.querySelectorAll(`#${hostId} input:checked`)].map(i => i.value);
+
+  function openReaderForm(id) {
+    const modal = $('readerModal');
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    editingId = id || null;
+    const r = readers.find(x => x._id === id) || { name: '', location: '', type: 'esp32', direction: 'both', allowedRoles: ['student', 'leader'], hours: null, active: true };
+    $('rmTitle').textContent = id ? 'تعديل القارئ' : 'قارئ جديد';
+    $('rName').value = r.name; $('rLocation').value = r.location || '';
+    $('rType').value = r.type; $('rDirection').value = r.direction;
+    setChecks('rRoles', r.allowedRoles);
+    $('rFrom').value = r.hours?.from || ''; $('rTo').value = r.hours?.to || '';
+    setChecks('rDays', (r.hours?.days || []).map(String));
+    show('rActiveWrap', Boolean(id)); $('rActive').checked = r.active;
+    renderOperators(r.operators || []);
+    CBS.openModal('readerModal');
+    setTimeout(() => $('rName').focus(), 50);
+  }
+
+  async function renderOperators(selected) {
+    const host = $('rOps');
+    if (!operators) {
+      host.innerHTML = '<span class="ng-help" style="margin:0">جارٍ التحميل…</span>';
+      try { operators = (await api('/api/nfc/gate/operators')).data || []; } catch (e) { operators = []; }
+    }
+    host.innerHTML = operators.map(o => `<label><input type="checkbox" value="${esc(o._id)}"${selected.includes(o._id) ? ' checked' : ''}> ${esc(o.name)}${o.active ? '' : ' (موقوف)'}</label>`).join('');
+    $('rOpsNote').textContent = operators.length
+      ? 'البوّاب لا يرى إلا وضع البوابة للقارئات المختارة له.'
+      : 'لا توجد حسابات بوّابين. أنشئ حساباً من «المستخدمون» بصلاحية «بوّاب».';
+  }
+
+  async function saveReader() {
+    const from = $('rFrom').value, to = $('rTo').value;
+    if (Boolean(from) !== Boolean(to)) { CBS.toast('حدّد وقت البداية والنهاية معاً، أو اتركهما فارغين', '', 'warning'); return; }
+    const roles = getChecks('rRoles');
+    if (!roles.length) { CBS.toast('اختر فئة واحدة على الأقل', '', 'warning'); return; }
+    const body = {
+      name: $('rName').value.trim(), location: $('rLocation').value.trim(),
+      type: $('rType').value, direction: $('rDirection').value, allowedRoles: roles,
+      hours: { from: from || null, to: to || null, days: getChecks('rDays').map(Number) },
+      operators: getChecks('rOps')
+    };
+    if (!body.name) { CBS.toast('اكتب اسم القارئ', '', 'warning'); return; }
+    if (editingId) body.active = $('rActive').checked;
+    const btn = $('rSave'); btn.disabled = true;
+    try {
+      const j = editingId ? await api(`/api/nfc/readers/${editingId}`, 'PATCH', body) : await api('/api/nfc/readers', 'POST', body);
+      CBS.closeModal('readerModal');
+      if (!editingId) showKey(j.data.key);
+      else CBS.toast('تم حفظ القارئ', '', 'success');
+      loadReaders();
+    } catch (e) { CBS.toast(e.message, '', 'error'); }
+    finally { btn.disabled = false; }
+  }
+
+  async function rotateKey(id) {
+    const r = readers.find(x => x._id === id);
+    if (!confirm(`توليد مفتاح جديد لـ«${r?.name || 'القارئ'}»؟ سيتوقف المفتاح الحالي فوراً، ويجب تحديث القارئ بالمفتاح الجديد.`)) return;
+    try { showKey((await api(`/api/nfc/readers/${id}/rotate-key`, 'POST')).data.key); loadReaders(); }
+    catch (e) { CBS.toast(e.message, '', 'error'); }
+  }
+
+  function showKey(key) {
+    lastKey = key;
+    const modal = $('keyModal');
+    if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    $('kmKey').textContent = key;
+    CBS.openModal('keyModal');
+  }
+  function closeKey() {
+    CBS.closeModal('keyModal');
+    $('kmKey').textContent = ''; lastKey = null; // لا يبقى المفتاح في الصفحة
+  }
+  function configSnippet() {
+    const server = (typeof API_BASE !== 'undefined' && API_BASE) ? API_BASE : location.origin;
+    return `#define SERVER_URL  "${server}"\n#define READER_KEY  "${lastKey || ''}"\n`;
+  }
+
+  /* ===== الهاتف كبوابة ===== */
+  let kReader = null, kDir = 'in', kBusy = false, kResetTimer = null;
+  // تغيير الاتجاه يحتاج ضغطاً مطولاً (1.2 ث) حتى لا يتغير بلمسة عابرة من طالب يمرّ.
+  function kSetDir(d, save) {
+    kDir = d === 'out' ? 'out' : 'in';
+    $('kDirLabel').textContent = DIR[kDir];
+    $('kDir').dataset.dir = kDir;
+    $('kDir').setAttribute('aria-label', 'الاتجاه: ' + DIR[kDir] + '. اضغط مطولاً للتغيير');
+    $('kDirIcon').className = kDir === 'in' ? 'ri-login-box-line' : 'ri-logout-box-r-line';
+    if (kReader && $('kiosk').classList.contains('idle')) kIdle();
+    if (save && kReader) try { localStorage.setItem('ngKioskDir:' + kReader._id, kDir); } catch (e) {}
+  }
+  (function () {
+    const btn = $('kDir'); let t = null;
+    const cancel = () => { clearTimeout(t); t = null; btn.classList.remove('holding'); };
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); cancel();
+      void btn.offsetWidth; btn.classList.add('holding');
+      t = setTimeout(() => {
+        cancel(); kSetDir(kDir === 'in' ? 'out' : 'in', true);
+        if (navigator.vibrate) navigator.vibrate(40);
+        $('kDirHint').textContent = 'تغيّر الاتجاه إلى ' + DIR[kDir];
+        setTimeout(() => { $('kDirHint').textContent = 'للتغيير: اضغط مطولاً'; }, 2500);
+      }, 1200);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, cancel));
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+    btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
+  })();
+
+  function kState(state, title, sub, icon) {
+    const k = $('kiosk');
+    k.classList.remove('idle', 'allow', 'deny', 'busy', 'has-card'); k.classList.add(state);
+    $('kTitle').textContent = title; $('kSub').textContent = sub || '';
+    $('kIcon').className = icon;
+    show('kCard', false);
+  }
+  function kIdle() { kState('idle', 'قرّب بطاقتك', kReader ? DIR[kReader.direction === 'both' ? kDir : kReader.direction] : '', 'ri-rfid-line'); }
+
+  const ROLE_AR = { student: 'طالب', leader: 'ليدر', doctor: 'عضو هيئة تدريس', dean: 'عميد', admin: 'مسؤول النظام', gate: 'بوّاب' };
+  const clock = (d) => new Date(d).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+  function sinceText(at) {
+    const d = new Date(at), now = new Date();
+    const mins = Math.round((now - d) / 60000);
+    if (mins < 1) return 'قبل لحظات';
+    if (mins < 60) return `قبل ${mins} دقيقة`;
+    const sameDay = d.toDateString() === now.toDateString();
+    if (sameDay) return 'اليوم ' + clock(d);
+    const y = new Date(now); y.setDate(y.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'أمس ' + clock(d);
+    return d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' }) + ' ' + clock(d);
+  }
+  const initials = (name) => {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return parts.length ? (parts[0][0] + (parts[1] ? parts[1][0] : '')) : '؟';
+  };
+
+  // بطاقة الشخص بعد المسح: من هو، ورقمه، ودفعته، ومتى مرّ آخر مرة
+  function kPersonCard(d) {
+    const p = d.person;
+    if (!p) return;
+    const av = $('kAv');
+    av.textContent = initials(p.name);
+    av.classList.toggle('has-photo', Boolean(p.photo));
+    if (p.photo) {
+      const img = new Image(); img.alt = ''; img.decoding = 'async';
+      img.onerror = () => { img.remove(); av.classList.remove('has-photo'); };
+      img.src = (typeof API_BASE !== 'undefined' ? API_BASE : '') + p.photo;
+      av.appendChild(img);
+    }
+    $('kName').textContent = p.name;
+    $('kRole').textContent = [ROLE_AR[p.role] || '', p.batch || ''].filter(Boolean).join(' · ');
+    const facts = [
+      ['الرقم الجامعي', p.studentId || '—', 'ltr'],
+      [d.decision === 'allow' ? 'وقت ' + (DIR[d.direction] || 'المرور') : 'وقت المحاولة', clock(Date.now()), 'ltr']
+    ];
+    if (d.lastPass) facts.push([`آخر ${DIR[d.lastPass.direction] || 'مرور'}`, sinceText(d.lastPass.at) + (d.lastPass.sameReader ? '' : ' · بوابة أخرى'), '', 'wide']);
+    else facts.push(['آخر مرور', 'أول مرور مسجّل', '', 'wide']);
+    // البوّاب يقارن الوجه بالصورة: زر الإبلاغ يظهر فقط لمرور مسموح عليه صورة
+    const mis = $('kMis');
+    mis.disabled = false; mis.dataset.event = d.eventId || ''; mis.dataset.name = p.name || '';
+    show('kMis', Boolean(d.eventId && p.photo && d.decision === 'allow'));
+    $('kFacts').innerHTML = facts.map(f => `<div class="${f[3] || ''}"><dt>${esc(f[0])}</dt><dd class="${f[2]}">${esc(f[1])}</dd></div>`).join('');
+    show('kCard', true);
+    $('kiosk').classList.add('has-card');
+  }
+
+  // شريط آخر المرور (للبوّاب): آخر 6 محاولات في هذه الجلسة فقط، في الذاكرة
+  let kRecent = [];
+  function kAddRecent(d) {
+    const who = d.person?.name ? d.person.name.split(/\s+/).slice(0, 2).join(' ') : (d.uidSuffix ? 'بطاقة …' + d.uidSuffix : 'غير معروف');
+    kRecent.unshift({ ok: d.decision === 'allow', who, dir: d.direction, at: Date.now() });
+    kRecent = kRecent.slice(0, 6);
+    $('kRecent').innerHTML = kRecent.map(r => `<span class="${r.ok ? 'ok' : 'no'}"><i class="${r.ok ? 'ri-checkbox-circle-fill' : 'ri-close-circle-fill'}"></i>${esc(r.who)} · ${esc(r.ok ? (DIR[r.dir] || '') : 'رفض')} ${clock(r.at)}</span>`).join('');
+    show('kRecent', kRecent.length > 0);
+  }
+
+  let kClockTimer = null;
+  function kTick() { $('kClock').textContent = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+  function kSyncSoundBtn() {
+    const on = CBSNfc.soundOn();
+    $('kSoundBtn').innerHTML = `<i class="${on ? 'ri-volume-up-line' : 'ri-volume-mute-line'}"></i>`;
+    $('kSoundBtn').setAttribute('aria-label', on ? 'كتم الصوت' : 'تشغيل الصوت');
+    $('kSoundBtn').setAttribute('aria-pressed', on ? 'false' : 'true');
+  }
+  function kToggleSound() { CBSNfc.setSound(!CBSNfc.soundOn()); kSyncSoundBtn(); if (CBSNfc.soundOn()) CBSNfc.feedback('ok'); }
+
+  async function startKiosk(id) {
+    kReader = readers.find(x => x._id === id); if (!kReader) return;
+    $('kReader').textContent = kReader.name;
+    show('kDirWrap', kReader.direction === 'both');
+    let saved = 'in'; try { saved = localStorage.getItem('ngKioskDir:' + kReader._id) || 'in'; } catch (e) {}
+    kSetDir(kReader.direction === 'both' ? saved : kReader.direction, false);
+    const k = $('kiosk');
+    if (k.parentElement !== document.body) document.body.appendChild(k);
+    show('kiosk', true); document.body.style.overflow = 'hidden';
+    CBSNfc.unlock(); kSyncSoundBtn();
+    kRecent = []; show('kRecent', false);
+    kTick(); clearInterval(kClockTimer); kClockTimer = setInterval(kTick, 1000);
+    kIdle();
+    const info = await CBSNfc.detect();
+    if (info.mode !== 'none' && info.ready) {
+      show('kManual', false);
+      $('kNote').textContent = 'وضع البوابة يعمل ما دامت الشاشة مفتوحة. لا تغلق التطبيق.';
+      try {
+        await CBSNfc.start((tag) => { if (tag.uid || tag.token || tag.sun) kioskCheck({ uid: tag.uid, token: tag.token, sun: tag.sun }); },
+          (err) => $('kNote').textContent = err.message);
+      } catch (e) { $('kNote').textContent = e.message; show('kManual', true); }
+    } else {
+      show('kManual', true);
+      $('kNote').textContent = (info.reason || 'هذا الجهاز لا يقرأ البطاقات') + ' — للتجربة اكتب معرّف البطاقة.';
+    }
+    try { await document.documentElement.requestFullscreen?.(); } catch { /* اختياري */ }
+  }
+
+  async function kioskCheck({ uid, token, sun }) {
+    if (kBusy || !kReader) return;
+    kBusy = true; clearTimeout(kResetTimer);
+    // تظهر فوراً حتى لا يسحب الطالب بطاقته ظناً أنها لم تُقرأ
+    kState('busy', 'جاري التحقق…', 'لا تُبعد البطاقة', 'ri-rfid-line');
+    let hold = 2600;
+    try {
+      const d = (await api(`/api/nfc/readers/${kReader._id}/kiosk-check`, 'POST', sun ? { sun, direction: kDir } : { uid, token, direction: kDir })).data;
+      const allow = d.decision === 'allow';
+      CBSNfc.feedback(allow ? 'ok' : 'bad');
+      if (allow) kState('allow', `مسموح · ${DIR[d.direction] || ''}`, d.person ? '' : 'أهلاً', d.direction === 'out' ? 'ri-logout-box-r-line' : 'ri-check-line');
+      else kState('deny', d.message, d.person ? '' : (d.uidSuffix ? `البطاقة المنتهية بـ ${d.uidSuffix}` : ''), 'ri-close-line');
+      kPersonCard(d);
+      kAddRecent(d);
+      hold = d.person ? (allow ? (d.person.photo ? 4500 : 3200) : 4200) : 2800;
+      $('kUid').value = '';
+    } catch (e) {
+      CBSNfc.feedback('bad');
+      kState('deny', 'تعذّر الفحص', e.message, 'ri-wifi-off-line');
+    } finally {
+      kBusy = false;
+      kResetTimer = setTimeout(kIdle, hold);
+    }
+  }
+
+  async function kReportMismatch() {
+    const btn = $('kMis'), ev = btn.dataset.event;
+    if (!ev) return;
+    clearTimeout(kResetTimer);
+    if (!confirm('تسجيل أن حامل البطاقة ليس ' + (btn.dataset.name || 'صاحبها') + '؟ يصل تنبيه للعميد.')) { kResetTimer = setTimeout(kIdle, 1500); return; }
+    btn.disabled = true;
+    try {
+      await api('/api/nfc/gate/events/' + encodeURIComponent(ev) + '/photo-mismatch', 'POST', {});
+      CBSNfc.feedback('bad');
+      kState('deny', 'سُجّل عدم التطابق', 'أوقف حامل البطاقة وتحقق من هويته', 'ri-user-unfollow-line');
+      show('kMis', false);
+    } catch (e) {
+      btn.disabled = false;
+      $('kNote').textContent = e.message;
+    }
+    kResetTimer = setTimeout(kIdle, 5000);
+  }
+
+  async function stopKiosk() {
+    clearTimeout(kResetTimer); clearInterval(kClockTimer);
+    await CBSNfc.stop().catch(() => {});
+    show('kiosk', false); document.body.style.overflow = '';
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* ignore */ }
+    kReader = null;
+    if (IS_GATE) { loadGateReaders(false); return; }
+    loadReaders(); loadEvents(true); loadSummary();
+  }
+
+  async function loadGateReaders(autoStart) {
+    try { readers = (await api('/api/nfc/gate/my-readers')).data || []; }
+    catch (e) { CBS.toast(e.message, '', 'error'); readers = []; }
+    const host = $('gateReaders');
+    if (!readers.length) {
+      host.innerHTML = CBS.emptyState({ title: 'لا توجد قارئات مُسندة إليك', text: 'اطلب من العمادة إضافتك كبوّاب على قارئ من صفحة البوابة.', icon: 'ri-door-closed-line' });
+      return;
+    }
+    host.innerHTML = readers.map(r => `<button type="button" class="ng-reader ng-gate-pick" onclick="startKiosk('${esc(r._id)}')">
+        <div class="ng-reader-head">
+          <span class="ng-dot allow"><i class="ri-door-open-line"></i></span>
+          <div class="t"><b>${esc(r.name)}</b><small>${esc(r.location || DIR[r.direction])}</small></div>
+          <i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+        </div>
+      </button>`).join('');
+    if (autoStart && readers.length === 1) startKiosk(readers[0]._id);
+  }
+
+  (async () => {
+    if (!(await CBSNfc.serverEnabled({ fresh: true }))) {
+      $('flagOff').innerHTML = CBS.emptyState({ title: 'الميزة غير مفعّلة', text: 'البوابة جزء من ميزة الحضور بالبطاقة التجريبية. فعّلها بالمتغير NFC_ATTENDANCE_ENABLED=true على الخادم.', icon: 'ri-door-open-line' });
+      show('flagOff', true);
+      return;
+    }
+    if (IS_GATE) {
+      document.querySelector('.welcome-banner-body p').textContent = 'شغّل هذا الهاتف كقارئ بوابة ثم قرّب البطاقات منه';
+      show('gateView', true);
+      loadGateReaders(true);
+      return;
+    }
+    show('mainView', true);
+    await Promise.all([loadSummary(), loadEvents(true)]);
+    loadReaders();
+    startPolling();
+    setInterval(() => { if (!document.hidden && tab === 'live') loadSummary(); }, 15000);
+  })();
+</script>
+</body>
+</html>

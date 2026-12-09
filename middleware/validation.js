@@ -27,7 +27,7 @@ const commonRules = {
   enum: (field, values) => body(field).isIn(values).withMessage(`${field} يجب أن يكون أحد: ${values.join(', ')}`),
   roleArray: body('roles').isArray({ min: 1 }).withMessage('الأدوار مطلوبة')
     .custom((val) => {
-      const valid = ['student', 'leader', 'doctor', 'dean', 'admin'];
+      const valid = ['student', 'leader', 'doctor', 'dean', 'admin', 'gate'];
       if (!val.every(r => valid.includes(r))) throw new Error('أدوار غير صحيحة');
       return true;
     })

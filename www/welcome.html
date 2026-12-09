@@ -801,8 +801,8 @@
   <div class="top-bar">
     <div><i class="ri-map-pin-line"></i> الهجرة شمال، أم درمان، السودان</div>
     <div class="top-contact">
-      <span><i class="ri-phone-line"></i> +249 922 772 500</span>
-      <span><i class="ri-mail-line"></i> info@elnasr.edu.sd</span>
+      <a href="tel:+249922772500" dir="ltr" style="color:inherit;text-decoration:none"><i class="ri-phone-line"></i> +249 922 772 500</a>
+      <a href="mailto:info@elnasr.edu.sd" style="color:inherit;text-decoration:none"><i class="ri-mail-line"></i> info@elnasr.edu.sd</a>
     </div>
   </div>
 
@@ -871,7 +871,7 @@
       </div>
 
       <div id="news-load-more-wrap" style="display:none; text-align:center; margin-top:24px;">
-        <button id="news-load-more-btn" class="load-more-btn" onclick="showMoreNews()" aria-label="رجوع">
+        <button id="news-load-more-btn" class="load-more-btn" onclick="showMoreNews()">
           <i class="ri-arrow-down-line"></i> عرض المزيد من الأخبار
         </button>
       </div>
@@ -906,7 +906,7 @@
       </div>
 
       <div id="gallery-load-more-wrap" style="display:none; text-align:center; margin-top:24px;">
-        <button id="gallery-load-more-btn" class="load-more-btn" onclick="showMoreGallery()" aria-label="رجوع">
+        <button id="gallery-load-more-btn" class="load-more-btn" onclick="showMoreGallery()">
           <i class="ri-arrow-down-line"></i> عرض المزيد من الصور
         </button>
       </div>
@@ -1029,8 +1029,8 @@
   <!-- Lightbox Modal -->
   <div id="lightbox-modal" class="lightbox-overlay" onclick="closeLightbox()">
     <button class="lightbox-close" onclick="closeLightbox()" aria-label="إغلاق"><i class="ri-close-line"></i></button>
-    <button class="lightbox-nav-btn prev" onclick="event.stopPropagation(); changeLightboxImage(-1);" title="الصورة السابقة" aria-label="رجوع"><i class="ri-arrow-right-s-line"></i></button>
-    <button class="lightbox-nav-btn next" onclick="event.stopPropagation(); changeLightboxImage(1);" title="الصورة التالية" aria-label="رجوع"><i class="ri-arrow-left-s-line"></i></button>
+    <button class="lightbox-nav-btn prev" onclick="event.stopPropagation(); changeLightboxImage(-1);" title="الصورة السابقة" aria-label="الصورة السابقة"><i class="ri-arrow-right-s-line"></i></button>
+    <button class="lightbox-nav-btn next" onclick="event.stopPropagation(); changeLightboxImage(1);" title="الصورة التالية" aria-label="الصورة التالية"><i class="ri-arrow-left-s-line"></i></button>
 
     <div class="lightbox-content" onclick="event.stopPropagation()">
       <img id="lightbox-img" src="" alt="صورة المعرض">
@@ -1100,18 +1100,20 @@
     <div class="container">
       <img src="/WhatsApp-Image-2023-01-14-at-11.12.20-AM-300x300-removebg-preview-120x120.png" alt="شعار الجامعة" class="footer-logo" style="margin: 0 auto 20px;">
       <p>جامعة النصر التقنية - جسر نحو المعرفة. مؤسسة تعليمية أهلية رائدة تقع في أم درمان وتسعى لتقديم أفضل خدمة تعليمية منذ عام 1956م.</p>
-      <div class="footer-social">
-        <a href="#"><i class="ri-facebook-fill"></i></a>
-        <a href="#"><i class="ri-twitter-x-line"></i></a>
-        <a href="#"><i class="ri-linkedin-fill"></i></a>
-      </div>
+      <nav class="footer-links" aria-label="روابط الموقع" style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px 22px;margin:0 0 18px;font-size:0.92rem">
+        <a href="/login.html" style="color:inherit">تسجيل الدخول</a>
+        <a href="/register.html" style="color:inherit">طلب الانضمام</a>
+        <a href="/privacy.html" style="color:inherit">سياسة الخصوصية</a>
+        <a href="tel:+249922772500" style="color:inherit" dir="ltr">+249 922 772 500</a>
+        <a href="mailto:info@elnasr.edu.sd" style="color:inherit">info@elnasr.edu.sd</a>
+      </nav>
       <div style="font-size: 0.85rem; opacity: 0.6;">
         &copy; 2026 جامعة النصر التقنية. جميع الحقوق محفوظة.
       </div>
     </div>
   </footer>
 
-  <script src="/js/shared.js?v=2026110101"></script>
+  <script src="/js/shared.js?v=2026120801"></script>
   <script>
     // Scroll reveal animation
     const reveals = document.querySelectorAll('.reveal');
@@ -1217,16 +1219,28 @@
       }).join('');
     }
 
+    /* تطبيع عربي: الهمزات، التاء المربوطة، الألف المقصورة، التشكيل والتطويل.
+       كانت المطابقة حرفية فلا يجد "رياضة" خبر "النشاط الرياضي". */
+    function normalizeAr(t) {
+      return String(t || '').toLowerCase()
+        .replace(/[ً-ْـ]/g, '')
+        .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+    }
+    // جذع تقريبي للكلمة: بلا "ال"/"وال" في أولها ولا لاحقة شائعة في آخرها
+    function stemAr(w) {
+      let x = w.replace(/^(وال|بال|فال|كال|ال)/, '');
+      if (x.length > 4) x = x.replace(/(يات|ات|ون|ين|يه|ه|ي)$/, '');
+      return x.length >= 2 ? x : w;
+    }
     function filterWelcomeNews(query) {
-      const q = (query || '').toLowerCase().trim();
-      if (!q) {
+      const words = normalizeAr(query).trim().split(/\s+/).filter(Boolean).map(stemAr);
+      if (!words.length) {
         renderWelcomeNewsCards(window._allWelcomeNews);
         return;
       }
       const filtered = window._allWelcomeNews.filter(n => {
-        return (n.title || '').toLowerCase().includes(q) ||
-               (n.summary || '').toLowerCase().includes(q) ||
-               (n.body || '').toLowerCase().includes(q);
+        const hay = normalizeAr([n.title, n.summary, n.body, (n.tags || []).join(' ')].join(' '));
+        return words.every(w => hay.includes(w));
       });
       renderWelcomeNewsCards(filtered);
     }

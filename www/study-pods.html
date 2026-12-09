@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>غرف المذاكرة الجماعية وبومودورو | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
   <style>
     .pod-grid {
       display: grid;
@@ -153,7 +153,7 @@
     <div class="card" style="padding:24px; margin-bottom:16px; border-radius:var(--radius-xl);">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid var(--border); padding-bottom:16px;">
         <div>
-          <button class="btn btn-outline" style="padding:4px 10px; font-size:0.8rem; margin-bottom:8px;" onclick="leaveCurrentPod()" aria-label="رجوع"><i class="ri-arrow-right-line"></i> مغادرة الجلسة</button>
+          <button class="btn btn-outline" style="padding:4px 10px; font-size:0.8rem; margin-bottom:8px;" onclick="leaveCurrentPod()"><i class="ri-arrow-right-line"></i> مغادرة الجلسة</button>
           <div style="display:flex; align-items:center; gap:8px;">
             <span class="live-pulse-dot"></span>
             <h2 id="currentPodTitle" style="font-size:1.25rem; font-weight:800; margin:0; color:var(--text-main);">...</h2>
@@ -233,9 +233,9 @@
 
 <div id="toast-container"></div>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
-<script src="/js/socket-client.js?v=2026110101"></script>
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
+<script src="/js/socket-client.js?v=2026120801"></script>
 <script>
   CBS.init({ requireAuth: true });
   const user = CBS.getUser();

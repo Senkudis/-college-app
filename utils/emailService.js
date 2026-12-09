@@ -45,7 +45,9 @@ const sendEmail = async ({ to, subject, html }) => {
       html
     });
 
-    console.log("✅ Email sent successfully:", info.messageId);
+    /* على الاستضافة لا يُحفظ إلا stderr: نسجّل النجاح فيه مع رد خادم البريد
+       (250 ... queued) حتى نعرف أن الرسالة خرجت فعلاً عند تتبع شكوى "لم يصل". */
+    console.warn("[Email] sent:", info.messageId, "|", String(info.response || "").slice(0, 120), "| accepted:", (info.accepted || []).length, "rejected:", (info.rejected || []).length);
     return true;
   } catch (error) {
     console.error("❌ Email sending error:", error);
@@ -63,7 +65,7 @@ const sendResetCodeEmail = async (user, code) => {
           <p style="margin: 4px 0 0; font-size: 0.85rem; opacity: 0.9;">كلية النصر التقنية</p>
         </div>
         <div style="padding: 24px;">
-          <h3 style="color: #1e1b4b; margin-top: 0;">رمز إعادة تعيين كلمة المرور 🔑</h3>
+          <h3 style="color: #1e1b4b; margin-top: 0;">رمز إعادة تعيين كلمة المرور</h3>
           <p>مرحباً <strong>${user.name || 'عزيزي المستخدم'}</strong>،</p>
           <p>لقد طلبت إعادة تعيين كلمة المرور لحسابك في نظام كلية النصر التقنية.</p>
           <div style="font-size: 28px; font-weight: 800; color: #4338ca; padding: 14px; background: #eef2ff; text-align: center; border-radius: 8px; letter-spacing: 4px; margin: 20px 0; border: 1px dashed #6366f1;">

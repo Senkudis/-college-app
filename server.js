@@ -118,7 +118,11 @@ function isOriginAllowed(origin) {
 function corsOriginCallback(origin, callback) {
   if (isOriginAllowed(origin)) return callback(null, true);
   console.warn('[CORS] أصل مرفوض:', origin);
-  callback(new Error('Not allowed by CORS'));
+  /* 403 لا 500: الرفض قرار سياسة لا عطل في الخادم */
+  const err = new Error('Not allowed by CORS');
+  err.status = 403;
+  err.expose = true;
+  callback(err);
 }
 
 // ===== Socket.io Setup =====
@@ -288,6 +292,17 @@ app.use('/api/', apiLimiter);
    في الخطوة الأخيرة — أي أن استعادة كلمة المرور كانت مستحيلة عملياً. */
 app.use('/api/videos/init-upload', uploadLimiter);
 
+/* على الاستضافة (LiteSpeed) مجلد التطبيق هو جذر الموقع، فيخدم الخادم أي
+   ملف موجود فعلياً مباشرة دون المرور بـ Node — server.js والمفاتيح، و
+   uploads/submissions و receipts بلا أي تحقق. ‎.htaccess
+   (deploy/htaccess-security.conf) يعيد كتابة كل ملف موجود إلى المسار الوهمي
+   /__node/* (غير موجود على القرص، فيصل إلى Node)، وهنا نزيل البادئة ليمر
+   الطلب بالمسارات العادية: www/ أو uploads/ بقواعدها، وإلا 404. */
+app.use((req, res, next) => {
+  if (req.url.startsWith('/__node/')) req.url = req.url.slice('/__node'.length);
+  next();
+});
+
 // ===== Static Files =====
 // الملفات المرفوعة من المستخدمين: أي صيغة قابلة للتنفيذ في المتصفح (html/svg/js...)
 // تُنزَّل كمرفق ولا تُعرض من نفس النطاق — لمنع سرقة الجلسات عبر Stored XSS
@@ -299,10 +314,15 @@ const INLINE_SAFE_EXT = new Set([
 const uploadsStaticOptions = {
   setHeaders(res, filePath) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const origin = res.req.headers.origin || '*';
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    /* كانت تعكس أي Origin مع Allow-Credentials، فيقرأ أي موقع ملفات المستخدم
+       المسجّل. الآن الأصول المسموحة فقط (نفس قائمة CORS). */
+    const origin = res.req.headers.origin;
+    res.setHeader('Vary', 'Origin');
+    if (origin && isOriginAllowed(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    }
     if (!INLINE_SAFE_EXT.has(path.extname(filePath).toLowerCase())) {
       res.setHeader('Content-Disposition', 'attachment');
       res.setHeader('Content-Type', 'application/octet-stream');
@@ -313,7 +333,7 @@ const uploadsStaticOptions = {
    الملف ليس سرّاً، وتخمينه كان يكفي لتنزيل عمل طالب أو صورة تحويل بنكي.
    نطلب توكناً صالحاً قبل تسليمها — والمحتوى الأكاديمي العام يبقى كما هو. */
 const authMiddleware = require('./middleware/auth.middleware');
-const PRIVATE_UPLOAD_DIRS = ['submissions', 'receipts'];
+const PRIVATE_UPLOAD_DIRS = ['submissions', 'receipts', 'photos', 'excuses']; // photos: صور الهوية، تُخدم بروابط موقّعة فقط
 
 app.use('/uploads/lectures', express.static(path.join(__dirname, 'uploads/lectures'), uploadsStaticOptions));
 app.use('/uploads/assignments', express.static(path.join(__dirname, 'uploads/assignments'), uploadsStaticOptions));
@@ -450,6 +470,8 @@ async function serveHtmlWithOg(req, res, pageFile) {
     }
 
     const ogMeta = `
+  <meta name="description" content="${escapeHtmlStr(description)}">
+  <link rel="canonical" href="${escapeHtmlStr(canonicalUrl)}">
   <!-- Open Graph / WhatsApp Link Previews -->
   <meta property="og:site_name" content="جامعة النصر التقنية">
   <meta property="og:type" content="article">
@@ -472,6 +494,8 @@ async function serveHtmlWithOg(req, res, pageFile) {
   <meta name="twitter:image" content="${escapeHtmlStr(imageUrl)}">
 `;
 
+    // وصف واحد فقط: نحذف الثابت في الملف لأن المحقون مخصّص للخبر/الصورة
+    html = html.replace(/<meta\s+name=["']description["'][^>]*>\s*/i, '');
     html = html.replace(/<title>.*?<\/title>/i, `<title>${escapeHtmlStr(title)}</title>${ogMeta}`);
 
     res.setHeader('Content-Type', 'text/html; charset=UTF-8');
@@ -519,38 +543,62 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
   res.sendFile(path.join(__dirname, 'www', '.well-known', 'assetlinks.json'), { dotfiles: 'allow' });
 });
 
+/* صفحة "حسابات الاختبار" القديمة كانت عامة وتحمل بريد وكلمات مرور حسابات
+   (منها عميد) في مصدرها، خلف "كلمة مرور" تُفحص في المتصفح فقط. حُذفت من
+   المشروع، ونرد 404 صراحة حتى لو بقيت نسخة منها على الاستضافة. */
+app.get(['/demo-users.html', '/demo-users'], (req, res) => res.status(404).sendFile(path.join(__dirname, 'www', '404.html')));
+
 app.get('/sw.js', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.setHeader('Service-Worker-Allowed', '/');
   res.sendFile(path.join(__dirname, 'www', 'sw.js'));
 });
 
-// System Health Diagnostics API Endpoint
+// System Health — عام: الحالة فقط.
+/* كان يكشف الذاكرة ومدة التشغيل ووضع البيئة لأي زائر. bootId رقم عشوائي
+   يتغير مع كل إعادة تشغيل، فيُستخدم للتحقق بعد النشر دون كشف شيء.
+   التفاصيل للعميد والمشرف فقط عبر /api/system/health/details. */
+const BOOT_ID = require('crypto').randomBytes(6).toString('hex');
 app.get('/api/system/health', (req, res) => {
   const mongoose = require('mongoose');
-  const memoryUsage = process.memoryUsage();
-  const uptimeSeconds = Math.floor(process.uptime());
-
-  const isDbConnected = mongoose.connection.readyState === 1;
-
-  res.json({
-    status: isDbConnected ? 'healthy' : 'degraded',
-    timestamp: new Date().toISOString(),
-    uptime: `${Math.floor(uptimeSeconds / 3600)}h ${Math.floor((uptimeSeconds % 3600) / 60)}m ${uptimeSeconds % 60}s`,
-    database: {
-      connected: isDbConnected,
-      state: ['disconnected', 'connected', 'connecting', 'disconnecting'][mongoose.connection.readyState] || 'unknown'
-    },
-    memory: {
-      rssMB: Math.round(memoryUsage.rss / 1024 / 1024),
-      heapTotalMB: Math.round(memoryUsage.heapTotal / 1024 / 1024),
-      heapUsedMB: Math.round(memoryUsage.heapUsed / 1024 / 1024)
-    },
-    environment: process.env.NODE_ENV || 'production'
-  });
+  const ok = mongoose.connection.readyState === 1;
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(ok ? 200 : 503).json({ status: ok ? 'healthy' : 'degraded', bootId: BOOT_ID, timestamp: new Date().toISOString() });
 });
+app.get('/api/system/health/details',
+  require('./middleware/auth.middleware'),
+  require('./middleware/role.middleware')('dean', 'admin'),
+  (req, res) => {
+    const mongoose = require('mongoose');
+    const m = process.memoryUsage();
+    const up = Math.floor(process.uptime());
+    res.json({
+      status: mongoose.connection.readyState === 1 ? 'healthy' : 'degraded',
+      bootId: BOOT_ID,
+      uptime: `${Math.floor(up / 3600)}h ${Math.floor((up % 3600) / 60)}m ${up % 60}s`,
+      database: { state: ['disconnected', 'connected', 'connecting', 'disconnecting'][mongoose.connection.readyState] || 'unknown' },
+      memory: { rssMB: Math.round(m.rss / 1048576), heapUsedMB: Math.round(m.heapUsed / 1048576) },
+      environment: process.env.NODE_ENV || 'unset'
+    });
+  });
 
-app.use(express.static(path.join(__dirname, 'www'), { maxAge: process.env.NODE_ENV === 'production' ? '7d' : 0, setHeaders(res, filePath) { if (path.extname(filePath).toLowerCase() === '.html') res.setHeader('Cache-Control', 'no-cache'); } }));
+/* التخزين المؤقت للملفات الثابتة:
+   - HTML: no-cache دائماً (يُتحقق منه كل مرة، فيصل التحديث فوراً).
+   - الملفات بختم إصدار (?v=…): سنة كاملة immutable — الختم يتغير مع كل تعديل،
+     فلا يُعاد تحميل app.js (235KB) و style.css مع كل صفحة.
+   - vendor و assets: يوم.
+   لا يعتمد على NODE_ENV: الخادم الفعلي كان يعمل في وضع development فكان كل
+   شيء max-age=0 ويُعاد التحقق من كل ملف في كل تنقّل. */
+app.use(express.static(path.join(__dirname, 'www'), {
+  maxAge: process.env.NODE_ENV === 'production' ? '7d' : 0,
+  setHeaders(res, filePath) {
+    if (path.extname(filePath).toLowerCase() === '.html') { res.setHeader('Cache-Control', 'no-cache'); return; }
+    const q = res.req && res.req.query;
+    if (q && typeof q.v === 'string' && q.v) { res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'); return; }
+    const rel = path.relative(path.join(__dirname, 'www'), filePath).split(path.sep)[0];
+    if (rel === 'vendor' || rel === 'assets') res.setHeader('Cache-Control', 'public, max-age=86400');
+  }
+}));
 
 // ===== Health Check =====
 app.get("/health", (req, res) => {
@@ -558,7 +606,6 @@ app.get("/health", (req, res) => {
     success: true, 
     status: "ok", 
     timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
     requestId: req.id
   });
 });
@@ -576,6 +623,7 @@ app.use("/api/references", require("./routes/reference.routes.js"));
 app.use("/api/assignments", require("./routes/assignment.routes.js"));
 app.use("/api/submissions", require("./routes/submission.routes.js"));
 app.use("/api/attendance", require("./routes/attendance.routes"));
+app.use("/api/excuses", require("./routes/excuse.routes"));
 app.use("/api/batches", require("./routes/batch.routes"));
 app.use("/api/videos", require("./routes/video.routes"));
 app.use("/api/videos", require("./routes/comment.routes"));
@@ -599,90 +647,11 @@ app.use("/api/ai",         require("./routes/ai.routes.js"));
 app.use("/api/admin",      require("./routes/observability.routes.js"));
 app.use("/api/moderation", require("./routes/moderation.routes.js"));
 app.use("/api/app-version", require("./routes/app-version.routes.js"));
+// الحضور ببطاقة الجامعة (تجريبي) — يرد 404 ما لم يُفعَّل NFC_ATTENDANCE_ENABLED
+app.use("/api/nfc",        require("./routes/nfc.routes.js"));
 
 // ===== API Documentation =====
-app.get("/api", (req, res) => {
-  res.json({
-    success: true,
-    app: "نظام إدارة كلية النصر التقنية - جامعة النصر التقنية",
-    version: "2.1.0",
-    auth: {
-      register: "POST /api/auth/register (dean only)",
-      login: "POST /api/auth/login",
-      "forgot-password": "POST /api/auth/forgot-password",
-      "verify-reset-code": "POST /api/auth/verify-reset-code",
-      "reset-password": "POST /api/auth/reset-password",
-      "change-password": "POST /api/auth/change-password",
-      "force-change-password": "POST /api/auth/force-change-password",
-    },
-    users: {
-      list: "GET /api/users?page=1&limit=30 (dean only)",
-      get: "GET /api/users/:id (dean only)",
-      create: "POST /api/users (dean only)",
-      update: "PUT /api/users/:id (dean only)",
-      delete: "DELETE /api/users/:id (dean only)",
-      "reset-password": "POST /api/users/:id/reset-password (dean only)"
-    },
-    subjects: {
-      list: "GET /api/subjects",
-      get: "GET /api/subjects/:id",
-      create: "POST /api/subjects (dean/doctor)",
-      update: "PUT /api/subjects/:id (dean/doctor)",
-      delete: "DELETE /api/subjects/:id (dean/doctor)"
-    },
-    lectures: {
-      list: "GET /api/lectures",
-      bySubject: "GET /api/lectures/by-subject/:subjectId",
-      create: "POST /api/lectures (dean/doctor/leader)",
-      delete: "DELETE /api/lectures/:id (dean/doctor/leader)"
-    },
-    assignments: {
-      byType: "GET /api/assignments/type/:type",
-      bySubject: "GET /api/assignments/by-subject/:subjectId/:type",
-      create: "POST /api/assignments (dean/doctor/leader)",
-      delete: "DELETE /api/assignments/:id (dean/doctor/leader)"
-    },
-    submissions: {
-      submit: "POST /api/submissions/submit (student)",
-      mySubmissions: "GET /api/submissions/my-submissions (student)",
-      byAssignment: "GET /api/submissions/assignment/:assignmentId/submissions",
-      grade: "PUT /api/submissions/:id/grade (dean/doctor/leader)"
-    },
-    attendance: {
-      students: "GET /api/attendance/students",
-      record: "POST /api/attendance",
-      history: "GET /api/attendance/history",
-      get: "GET /api/attendance/:id"
-    },
-    batches: {
-      list: "GET /api/batches",
-      get: "GET /api/batches/:id",
-      create: "POST /api/batches (dean/leader)",
-      update: "PUT /api/batches/:id (dean/leader)",
-      delete: "DELETE /api/batches/:id (dean)"
-    },
-    notifications: {
-      list: "GET /api/notifications?page=1&limit=20",
-      create: "POST /api/notifications (dean/doctor/leader)",
-      "unread-count": "GET /api/notifications/unread-count",
-      "read": "POST /api/notifications/read/:id",
-      "read-all": "POST /api/notifications/read-all"
-    },
-    financials: {
-      fees: "POST /api/financials/fees (dean only)",
-      payments: "POST /api/financials/payments (dean only)",
-      balance: "GET /api/financials/balance/:studentId (dean or specific student)"
-    },
-    videos: {
-      library: "GET /api/videos",
-      bySubject: "GET /api/videos/by-subject/:subjectId",
-      get: "GET /api/videos/:id",
-      stream: "GET /api/videos/:id/stream/:variant",
-      download: "GET /api/videos/:id/download/:variant",
-      initUpload: "POST /api/videos/init-upload (dean/doctor/leader)"
-    }
-  });
-});
+/* كانت خريطة كل المسارات متاحة للعموم. أُزيلت: التوثيق في docs/ للمطورين. */
 
 // ===== Database =====
 connectDB();
@@ -701,7 +670,34 @@ cron.schedule("0 0 * * *", async () => {
   }
 });
 
-// 2. إشعار تلقائي للطلاب ذوي الرسوم المتأخرة (يومياً الساعة 9 صباحاً)
+/* كل المهام بتوقيت الخرطوم: بلا timezone تتبع ساعة الخادم (UTC غالباً)
+   فتصل التنبيهات في غير وقتها. */
+const CRON_TZ = { timezone: process.env.CRON_TZ || "Africa/Khartoum" };
+
+// طلبات حذف الحساب التي انقضت مهلتها بلا قرار تُنفَّذ تلقائياً (متطلب المتاجر)
+cron.schedule("30 3 * * *", async () => {
+  try {
+    const n = await require("./utils/accountDeletion").sweepExpired();
+    if (n > 0) console.log(`[AccountDeletion] نُفّذ ${n} طلب حذف انقضت مهلته`);
+  } catch (err) {
+    console.error("[AccountDeletion] فشل تنفيذ طلبات الحذف:", err.message);
+  }
+}, CRON_TZ);
+
+// جلسات الحضور بالبطاقة غير المعتمدة لا تدخل النسب — تذكير الدكتور مساءً
+cron.schedule("0 19 * * *", async () => {
+  try {
+    const r = await require("./utils/nfcReminders").remindUnapproved(Date.now(), app.get("io"));
+    if (r.sessions) console.log(`[NFC] ذُكّر ${r.doctors} دكتور بـ ${r.sessions} جلسة غير معتمدة`);
+  } catch (err) {
+    console.error("[NFC] فشل تذكير الجلسات غير المعتمدة:", err.message);
+  }
+}, CRON_TZ);
+
+// 2. تذكير الطلاب ذوي الرسوم المتأخرة — يفحص يومياً 9 صباحاً لكن يذكّر الطالب
+//    مرة كل 7 أيام فقط (كان التذكير يومياً بنص متطابق فيغرق صندوق الإشعارات)
+const FEE_REMINDER_TITLE = "⚠️ تذكير: رسوم دراسية مستحقة";
+const FEE_REMINDER_INTERVAL_DAYS = 7;
 cron.schedule("0 9 * * *", async () => {
   try {
     const Fee = require("./models/Fee");
@@ -709,14 +705,18 @@ cron.schedule("0 9 * * *", async () => {
     const overdueFees = await Fee.find({
       dueDate: { $lt: now },
       status: { $ne: "paid" }
-    }).populate("student", "_id name").lean();
+    }).populate("student", "_id name roles deletedAt isActive").lean();
 
     if (overdueFees.length === 0) return;
 
     // تجميع الطلاب الفريدين
     const studentMap = new Map();
     for (const fee of overdueFees) {
-      if (fee.student?._id) {
+      /* الرسوم للطلاب وحدهم (والليدر طالب). رسوم مفروضة خطأً على حساب
+         دكتور كانت تُرسل له تذكيراً يومياً "لديك رسوم متأخرة". */
+      const roles = Array.isArray(fee.student?.roles) ? fee.student.roles : [];
+      const isStudentAccount = roles.includes("student") || roles.includes("leader");
+      if (fee.student?._id && isStudentAccount && !fee.student.deletedAt && fee.student.isActive !== false) {
         const sid = fee.student._id.toString();
         if (!studentMap.has(sid)) {
           studentMap.set(sid, { student: fee.student, totalDue: 0 });
@@ -728,13 +728,22 @@ cron.schedule("0 9 * * *", async () => {
 
     const io = app.get('io');
     let notifiedCount = 0;
+    const since = new Date(now.getTime() - FEE_REMINDER_INTERVAL_DAYS * 24 * 60 * 60 * 1000);
+    const recentlyReminded = new Set((await Notification.find({
+      title: FEE_REMINDER_TITLE,
+      createdAt: { $gte: since },
+      recipients: { $in: [...studentMap.keys()] }
+    }).select("recipients").lean()).flatMap(n => (n.recipients || []).map(String)));
+    // العملة تُتداول بلا كسور: 6000 لا 6000.00
+    const fmtAmount = (n) => (Number.isInteger(n) ? n : Math.round(n * 100) / 100).toLocaleString("en-US");
 
     for (const [studentId, data] of studentMap) {
+      if (data.totalDue <= 0 || recentlyReminded.has(studentId)) continue;
       try {
         // حفظ إشعار في قاعدة البيانات
         const notif = await Notification.create({
-          title: "⚠️ تذكير: رسوم دراسية مستحقة",
-          message: `لديك رسوم دراسية متأخرة بقيمة إجمالية ${data.totalDue.toFixed(2)} ج.س. يرجى التسوية في أقرب وقت ممكن.`,
+          title: FEE_REMINDER_TITLE,
+          message: `لديك رسوم دراسية متأخرة بقيمة إجمالية ${fmtAmount(data.totalDue)} ج.س. يرجى التسوية في أقرب وقت ممكن.`,
           type: "normal",
           target: "custom",
           recipients: [studentId],
@@ -764,7 +773,7 @@ cron.schedule("0 9 * * *", async () => {
   } catch (err) {
     console.error("❌ فشل إرسال تذكيرات الرسوم:", err.message);
   }
-});
+}, CRON_TZ);
 
 // 3. إشعارات كيدي الذكية للتحفيز الأكاديمي وحماية الستريك (Duolingo Style) — يومياً الساعة 5:00 مساءً
 cron.schedule("0 17 * * *", async () => {
@@ -778,7 +787,7 @@ cron.schedule("0 17 * * *", async () => {
   } catch (err) {
     console.error("❌ فشل إرسال إشعارات كيدي الذكية:", err.message);
   }
-});
+}, CRON_TZ);
 // ===== Error Handling =====
 app.use((req, res, next) => {
   if (req.accepts('html')) {
@@ -792,6 +801,9 @@ app.use((req, res, next) => {
 });
 
 app.use((err, req, res, next) => {
+  if (err && err.message === 'Not allowed by CORS') {
+    return res.status(403).json({ success: false, message: 'الأصل غير مسموح', requestId: req.id });
+  }
   console.error(`[Error] ${req.id}:`, err.stack || err.message);
 
   if (err && (err.name === 'MulterError' || err instanceof require('multer').MulterError)) {
@@ -825,14 +837,14 @@ app.use((err, req, res, next) => {
       <head><meta charset="UTF-8"><title>خطأ في الخادم</title></head>
       <body style="font-family:sans-serif;text-align:center;padding:50px;">
         <h2>عذراً، حدث خطأ في الخادم (500)</h2>
-        <p>${process.env.NODE_ENV === 'production' ? 'يرجى المحاولة لاحقاً.' : err.message}</p>
+        <p>يرجى المحاولة لاحقاً.</p>
       </body>
       </html>
     `);
   }
   res.status(err.status || 500).json({ 
     success: false, 
-    message: process.env.NODE_ENV === 'production' && !err.status ? "حدث خطأ في الخادم" : err.message,
+    message: (err.status && err.status < 500) ? (err.status === 403 && err.message === 'Not allowed by CORS' ? 'الأصل غير مسموح' : err.message) : "حدث خطأ في الخادم",
     requestId: req.id
   });
 });

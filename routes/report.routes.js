@@ -81,7 +81,7 @@ router.get("/summary", authMiddleware, async (req, res) => {
     // 1. Basic Counts
     const totalStudents = canCount
       // الطلاب الفعليون فقط: طلبات التسجيل المعلّقة والحسابات الموقوفة لا تُحسب
-      ? await User.countDocuments({ roles: { $in: ["student", "leader"] }, isActive: true, isPendingRegistration: { $ne: true }, ...batchFilter })
+      ? await User.countDocuments(require("../utils/studentCount").enrolledStudentFilter(batchFilter))
       : 0;
     const totalSubjects = hasCollegeWideAccess
       ? await Subject.countDocuments({})
@@ -113,7 +113,7 @@ router.get("/summary", authMiddleware, async (req, res) => {
       ...(isStudent ? [{ $match: { "students.student": studentObjId } }] : []),
       { $group: {
         _id: null,
-        total: { $sum: 1 },
+        total: { $sum: { $cond: [{ $ne: ["$students.status", "excused"] }, 1, 0] } },
         present: { $sum: { $cond: [{ $eq: ["$students.status", "present"] }, 1, 0] } }
       }}
     ]);
@@ -132,7 +132,7 @@ router.get("/summary", authMiddleware, async (req, res) => {
       ...(isStudent ? [{ $match: { "students.student": studentObjId } }] : []),
       { $group: {
         _id: "$date",
-        total: { $sum: 1 },
+        total: { $sum: { $cond: [{ $ne: ["$students.status", "excused"] }, 1, 0] } },
         present: { $sum: { $cond: [{ $eq: ["$students.status", "present"] }, 1, 0] } }
       }},
       { $sort: { _id: 1 } },
@@ -183,7 +183,7 @@ router.get("/summary", authMiddleware, async (req, res) => {
         { $match: { "students.student": { $in: studentIds } } },
         { $group: {
           _id: "$students.student",
-          total: { $sum: 1 },
+          total: { $sum: { $cond: [{ $ne: ["$students.status", "excused"] }, 1, 0] } },
           present: { $sum: { $cond: [{ $eq: ["$students.status", "present"] }, 1, 0] } }
         }}
       ]);
@@ -285,13 +285,17 @@ router.get("/home", authMiddleware, async (req, res) => {
 
     if (isDean) {
       const ContentReport = require("../models/ContentReport");
-      const [pendingRegistrations, reports] = await Promise.all([
+      const [pendingRegistrations, reports, pendingDeletions, pendingExcuses] = await Promise.all([
         User.countDocuments({ isPendingRegistration: true }),
-        ContentReport.find({ status: "pending" }).select("createdAt").lean()
+        ContentReport.find({ status: "pending" }).select("createdAt").lean(),
+        User.countDocuments({ "deletionRequest.requestedAt": { $ne: null } }),
+        require("../models/AttendanceExcuse").countDocuments({ status: "pending" })
       ]);
       // مهلة المتاجر للبتّ في البلاغ 24 ساعة — نفس حساب moderation.routes
       const overdueBefore = Date.now() - 24 * 3600 * 1000;
       out.pendingRegistrations = pendingRegistrations;
+      out.pendingDeletions = pendingDeletions;
+      out.pendingExcuses = pendingExcuses;
       out.pendingReports = { count: reports.length, overdue: reports.filter(r => new Date(r.createdAt) < overdueBefore).length };
     }
 
@@ -365,7 +369,7 @@ router.get("/early-warning", authMiddleware, async (req, res) => {
     attendanceRecords.forEach(rec => {
       (rec.students || []).forEach(st => {
         const sId = st.student?.toString();
-        if (sId && studentIdSet.has(sId)) {
+        if (sId && studentIdSet.has(sId) && st.status !== 'excused') {
           if (!attCounts[sId]) attCounts[sId] = { total: 0, present: 0 };
           attCounts[sId].total += 1;
           if (st.status === 'present') attCounts[sId].present += 1;

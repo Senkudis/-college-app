@@ -10,8 +10,8 @@ const API_BASE = _IS_CAPACITOR_NATIVE ? 'https://elnasrcsit.website' : '';
 
 const CBS = {
 
-  VERSION: '2.7.0',
-  BUILD_CODE: 38,
+  VERSION: '2.8.0',
+  BUILD_CODE: 39,
   APP_STORE_URL: 'https://apps.apple.com/app/id6827734693',
   ASSET_VERSION: '2026100603',
 
@@ -41,7 +41,7 @@ const CBS = {
   getPrimaryRole(user = this.getUser()) {
     const roles = user?.roles || [];
     // 'admin' كان ناقصاً هنا فكانت الدالة تعيد null للمسؤول، فتفشل كل الفروع المبنية عليها
-    return ['admin', 'dean', 'doctor', 'leader', 'student'].find(role => roles.includes(role)) || null;
+    return ['admin', 'dean', 'doctor', 'leader', 'student', 'gate'].find(role => roles.includes(role)) || null;
   },
   isAdminLevel(user = this.getUser()) {
     const roles = user?.roles || [];
@@ -130,6 +130,24 @@ const CBS = {
       return false;
     }
     const user = this.getUser();
+
+    /* حساب البوّاب يشغّل الهاتف كقارئ بوابة فقط: أي صفحة أخرى تعيده إلى البوابة. */
+    if (this.getPrimaryRole(user) === 'gate') {
+      const gateOk = ['/nfc-gate.html', '/profile.html', '/privacy.html', '/force-change-password.html', '/404.html', '/offline.html'];
+      if (!gateOk.includes(window.location.pathname)) {
+        this._leavingPage = true;
+        window.location.replace('/nfc-gate.html');
+        return false;
+      }
+      // لا بحث ولا مساعد ذكي: لا شيء في المنصة يخص البوّاب غير البوابة
+      if (!document.getElementById('cbsGateRoleCss')) {
+        const st = document.createElement('style');
+        st.id = 'cbsGateRoleCss';
+        st.textContent = '#globalKedyFab,.kedy-global-fab,.search-open-btn,#headerSearchBtn,#globalSearchOverlay{display:none!important}';
+        document.head.appendChild(st);
+      }
+      return true;
+    }
     const skipBatchPages = [
       '/batch-selector.html', 
       '/manage-batches.html', 
@@ -147,6 +165,10 @@ const CBS = {
       '/student-portfolio.html',
       '/code-lab.html',
       '/privacy.html',
+      '/nfc-gate.html',
+      '/nfc-cards.html',
+      '/nfc-metrics.html',
+      '/nfc-provision.html',
       '/login.html', 
       '/forgot-password.html',
       '/force-change-password.html',
@@ -170,6 +192,9 @@ const CBS = {
             return true;
           }
         }
+        /* نحفظ الصفحة المقصودة ليعود إليها منتقي الدفعة بعد الاختيار؛
+           كان يرسل دائماً إلى الرئيسية فيبدو أن الزر "رجع لورا". */
+        try { sessionStorage.setItem('cbs_batch_return', window.location.pathname + window.location.search + window.location.hash); } catch (e) {}
         window.location.replace('/batch-selector.html');
         return false;
       }
@@ -229,6 +254,17 @@ const CBS = {
       }
     } catch { /* ignore error during logout */ }
 
+    // إبطال الجلسة على الخادم وحذف كوكي التجديد (لا ننتظر أكثر من 3 ثوانٍ)
+    try {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 3000);
+      await fetch(API_BASE + '/api/auth/logout', {
+        method: 'POST', credentials: 'include', signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: localStorage.getItem('refreshToken') || undefined })
+      });
+      clearTimeout(tm);
+    } catch { /* بلا شبكة: نكمل الخروج محلياً */ }
+
     // Preserve important settings
     const darkMode = localStorage.getItem('darkMode');
     const rememberedEmail = localStorage.getItem('rememberedEmail');
@@ -238,8 +274,10 @@ const CBS = {
     const passPrompted = localStorage.getItem('passkeyPrompted');
     const fcmT = localStorage.getItem('fcm_token');
     const emailHistory = localStorage.getItem('emailHistory');
+    const cookieConsent = localStorage.getItem('cbs_cookie_consent'); // موافقة الجهاز لا الحساب
 
     localStorage.clear();
+    if (cookieConsent) localStorage.setItem('cbs_cookie_consent', cookieConsent);
 
     if (darkMode) localStorage.setItem('darkMode', darkMode);
     if (rememberedEmail) localStorage.setItem('rememberedEmail', rememberedEmail);
@@ -594,7 +632,12 @@ const CBS = {
   async exportPdfWithFeedback(source, options = {}) {
     this.toast('جاري التحضير', 'يتم تجهيز ملف الـ PDF...', 'info', 3000);
     try {
-      const result = await this.exportPdf(source, options);
+      const job = this.exportPdf(source, options);
+      // مؤشر داخل الزر الذي طلب التصدير (التحويل يحدث في الجهاز لا عبر الشبكة)
+      const ae = document.activeElement;
+      const btn = ae && ae.closest && ae.closest('button, .btn, .ui-act');
+      if (btn && this.busyWhile) this.busyWhile(btn, job.catch(() => {}));
+      const result = await job;
       this.toast(
         'تم بنجاح',
         result === 'shared' ? 'اختر أين تحفظ الملف' : 'تم تنزيل الملف',
@@ -1057,7 +1100,9 @@ const CBS = {
         headers,
         credentials: 'include' // refreshToken في httpOnly cookie
       });
-      if (!res.ok) throw new Error('Refresh failed');
+      /* رفض صريح من الخادم فقط يعني انتهاء الجلسة. انقطاع الشبكة لا يُخرج
+         المستخدم: التوكن قصير الآن، والتطبيق يُفتح كثيراً على شبكة ضعيفة. */
+      if (!res.ok) { const e = new Error('Refresh failed'); e.authRejected = (res.status === 401 || res.status === 403); throw e; }
       const data = await res.json();
       localStorage.setItem('token', data.accessToken);
       if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken);
@@ -1067,11 +1112,35 @@ const CBS = {
     } catch (err) {
       CBS._refreshQueue.forEach(p => p.reject(err));
       CBS._refreshQueue = [];
-      CBS.logout(false);
+      if (err && err.authRejected) CBS.logout(false);
       throw err;
     } finally {
       CBS._isRefreshing = false;
     }
+  },
+
+  /* تجديد استباقي: توكن الوصول 30 دقيقة، وبعض الصفحات ترسله مباشرة (رفع
+     الملفات) دون المرور بـ apiGet. نجدده قبل انتهائه بدقيقتين، وعند العودة
+     للتطبيق، فلا يصل أي طلب بتوكن منتهٍ. */
+  _tokenExp() {
+    try {
+      const t = CBS.getToken(); if (!t) return 0;
+      const p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return (p.exp || 0) * 1000;
+    } catch (e) { return 0; }
+  },
+  _refreshTimer: null,
+  scheduleTokenRefresh() {
+    clearTimeout(CBS._refreshTimer);
+    const exp = CBS._tokenExp();
+    if (!exp) return;
+    const wait = exp - Date.now() - 120000;
+    const run = () => {
+      if (!navigator.onLine) { CBS._refreshTimer = setTimeout(run, 30000); return; }
+      CBS._tryRefreshToken().then(() => CBS.scheduleTokenRefresh())
+        .catch(err => { if (!(err && err.authRejected)) CBS._refreshTimer = setTimeout(run, 30000); });
+    };
+    if (wait <= 0) run(); else CBS._refreshTimer = setTimeout(run, Math.min(wait, 2147000000));
   },
 
   async _fetchWithTimeout(url, options = {}) {
@@ -1158,9 +1227,10 @@ const CBS = {
         const user = CBS.getUser();
         const isLeader  = user.roles?.includes('leader');
         const isStudent = user.roles?.includes('student');
-        const needsBatch = !isLeader && !isStudent && !CBS.getBatchId();
+        const needsBatch = !isLeader && !isStudent && !user.roles?.includes('gate') && !CBS.getBatchId();
         if (!onSelector && needsBatch) {
           CBS.toast('يرجى تحديد الدفعة أولاً للوصول إلى البيانات', '', 'error');
+          try { sessionStorage.setItem('cbs_batch_return', location.pathname + location.search + location.hash); } catch (e) {}
           setTimeout(() => { location.replace('/batch-selector.html'); }, 2000);
         } else if (!onSelector && res.status === 403) {
           CBS.toast('غير مصرح لك بالوصول لهذا المحتوى أو إجراء هذه العملية في الدفعة الحالية', '', 'error');
@@ -1442,18 +1512,33 @@ const CBS = {
   // ملاحظة: showLoading معرّفة أسفل الملف (نسخة الهيكل العظمي/skeleton)  كان هناك
   // تعريفان لنفس المفتاح فيطغى الأخير على الأول ويصبح هذا الأول شيفرة ميتة.
 
-  showEmpty(containerId, msg = 'لا توجد بيانات', icon = 'ri-inbox-line') {
+  showEmpty(containerId, msg = 'لا توجد بيانات', icon = 'ri-inbox-line', opts = {}) {
     const el = document.getElementById(containerId);
     if (!el) return;
-    el.innerHTML = `
-      <div class="empty-state">
-        <i class="${icon}"></i>
-        <p>${msg}</p>
+    el.innerHTML = this.emptyState({ title: msg, icon, ...opts });
+  },
+
+  /* حالة فارغة موحّدة: أيقونة + عنوان + شرح + إجراء اختياري.
+     action: { label, href } أو { label, onclick } (onclick نص دالة ثابت من الشيفرة لا من المستخدم). */
+  emptyState({ title = 'لا توجد بيانات', text = '', icon = 'ri-inbox-line', action = null } = {}) {
+    const esc = (v) => this.escapeHTML(String(v ?? ''));
+    let act = '';
+    if (action && action.label) {
+      act = action.href
+        ? `<a class="btn btn-primary" style="margin-top:14px;display:inline-flex;gap:6px" href="${esc(action.href)}">${action.icon ? `<i class="${esc(action.icon)}" style="font-size:1rem;margin:0;opacity:1"></i>` : ''}${esc(action.label)}</a>`
+        : `<button type="button" class="btn btn-primary" style="margin-top:14px;display:inline-flex;gap:6px" onclick="${esc(action.onclick || '')}">${action.icon ? `<i class="${esc(action.icon)}" style="font-size:1rem;margin:0;opacity:1"></i>` : ''}${esc(action.label)}</button>`;
+    }
+    return `
+      <div class="empty-state" role="status">
+        <i class="${esc(icon)}" aria-hidden="true"></i>
+        <p>${esc(title)}</p>
+        ${text ? `<div style="font-size:0.85rem;margin-top:4px">${esc(text)}</div>` : ''}
+        ${act}
       </div>`;
   },
 
   roleLabel(role) {
-    const map = { student: 'طالب', doctor: 'دكتور', leader: 'ليدر', dean: 'عميد', admin: 'مسؤول النظام' };
+    const map = { student: 'طالب', doctor: 'دكتور', leader: 'ليدر', dean: 'عميد', admin: 'مسؤول النظام', gate: 'بوّاب' };
     return map[role] || role;
   },
 
@@ -1481,7 +1566,7 @@ const CBS = {
                   '/admin_dashboard.html', '/manage-users.html', '/manage-batches.html',
                   '/manage-subjects.html', '/pending-registrations.html', '/moderation.html',
                   '/admin-content.html', '/financials.html', '/profile.html', '/notifications.html',
-                  '/student-portfolio.html', '/code-lab.html', '/privacy.html'];
+                  '/student-portfolio.html', '/code-lab.html', '/privacy.html', '/nfc-metrics.html', '/nfc-provision.html'];
     if (skip.some(p => window.location.pathname === p)) return;
 
     const pageContent = document.querySelector('.page-content');
@@ -1681,7 +1766,8 @@ const CBS = {
 
   _bsdGoToSelector() {
     this._bsdClose();
-    window.location.href = '/batch-selector.html';
+    try { sessionStorage.setItem('cbs_batch_return', location.pathname + location.search + location.hash); } catch (e) {}
+    window.location.href = '/batch-selector.html?force=1';
   },
 
   /* ===== Home Navigation ===== */
@@ -1746,8 +1832,8 @@ const CBS = {
         <div id="global-search-box">
           <div id="global-search-header">
             <i class="ri-search-line" style="font-size:1.4rem;color:var(--primary)"></i>
-            <input id="global-search-input" type="text" placeholder="ابحث  ي المواد، الواجبات، الإشعارات..." dir="rtl" autocomplete="off">
-            <button onclick="CBS.closeSearch()" style="background:none;border:none;cursor:pointer;font-size:1.4rem;color:var(--text-muted)"><i class="ri-close-line"></i></button>
+            <input id="global-search-input" type="text" placeholder="ابحث في المواد، الواجبات، الإشعارات..." aria-label="بحث شامل" dir="rtl" autocomplete="off">
+            <button type="button" aria-label="إغلاق البحث" onclick="CBS.closeSearch()" style="background:none;border:none;cursor:pointer;font-size:1.4rem;color:var(--text-muted)"><i class="ri-close-line"></i></button>
           </div>
           <div id="global-search-results"><div class="search-no-results"><i class="ri-search-2-line" style="font-size:2rem;display:block;margin-bottom:8px"></i>اكتب للبحث...</div></div>
         </div>`;
@@ -1789,13 +1875,35 @@ const CBS = {
         return;
       }
       const resJson = await res.json();
-      const results = resJson.data?.results || resJson.results || {};
-      
+      /* الخادم يُرجع results مصفوفة واحدة مسطّحة لكل عنصر فيها type
+         (subject, lecture, video, ...). الواجهة كانت تقرأها ككائن مقسّم
+         (results.subjects) فلا يظهر شيء أبداً رغم وجود نتائج. نجمّعها هنا،
+         ونقبل الشكل المقسّم القديم إن عاد. */
+      const raw = resJson.data?.results ?? resJson.results ?? [];
+      const typeToGroup = {
+        subject: 'subjects', lecture: 'lectures', video: 'videos', assignment: 'assignments',
+        notification: 'notifications', student: 'users', user: 'users', news: 'news', gallery: 'gallery',
+      };
+      let results = {};
+      if (Array.isArray(raw)) {
+        raw.forEach(item => {
+          const key = typeToGroup[item && item.type];
+          if (!key) return;
+          (results[key] = results[key] || []).push(item);
+        });
+      } else if (raw && typeof raw === 'object') {
+        results = raw;
+      }
+
       const groups = [
         { key: 'subjects',      label: 'المواد الدراسية',     icon: 'ri-book-2-line' },
+        { key: 'lectures',      label: 'المحاضرات',           icon: 'ri-file-text-line' },
+        { key: 'videos',        label: 'الفيديوهات',          icon: 'ri-video-line' },
         { key: 'assignments',   label: 'الواجبات والتكاليف',   icon: 'ri-task-line' },
         { key: 'notifications', label: 'الإشعارات والتنبيهات', icon: 'ri-notification-3-line' },
         { key: 'users',         label: 'المستخدمون',         icon: 'ri-user-3-line' },
+        { key: 'news',          label: 'الأخبار',            icon: 'ri-newspaper-line' },
+        { key: 'gallery',       label: 'معرض الصور',         icon: 'ri-gallery-line' },
       ];
       let html = '';
       let found = false;
@@ -1822,6 +1930,36 @@ const CBS = {
     } catch {
       resultsEl.innerHTML = '<div class="search-no-results">حدث خطأ في البحث</div>';
     }
+  },
+
+  /* طالب/ليدر بلا دفعة يرى تقويماً فارغاً ومواد "جاري التحميل" ثم لا شيء،
+     بلا أي تفسير. نتحقق مرة لكل جلسة ونعرض بانراً ثابتاً يشرح السبب. */
+  async _checkStudentBatch() {
+    try {
+      const user = this.getUser();
+      const roles = (user && user.roles) || [];
+      const isStudent = roles.includes('student') || roles.includes('leader');
+      const isStaff = roles.some(r => ['dean', 'doctor', 'admin'].includes(r));
+      if (!isStudent || isStaff) return;
+      const key = 'cbs_batch_ok_' + (this.getUserId ? this.getUserId() : (user.id || user._id));
+      let state = sessionStorage.getItem(key);
+      if (state === null) {
+        const res = await this.apiGet('/api/users/me');
+        if (!res || !res.ok) return; // لا نحكم بلا بيانات
+        const json = await res.json();
+        const me = json.data?.user || json.user;
+        state = me && me.batch ? '1' : '0';
+        sessionStorage.setItem(key, state);
+      }
+      if (state !== '0' || document.getElementById('cbsNoBatchBanner')) return;
+      const host = document.querySelector('main') || document.querySelector('.page-content') || document.body;
+      const bar = document.createElement('div');
+      bar.id = 'cbsNoBatchBanner';
+      bar.setAttribute('role', 'alert');
+      bar.style.cssText = 'display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--warning-bg);color:var(--warning-text);border:1px solid currentColor;font-weight:600;font-size:0.9rem;line-height:1.6';
+      bar.innerHTML = '<i class="ri-error-warning-line" style="font-size:1.3rem;flex-shrink:0"></i><div>حسابك غير مربوط بدفعة دراسية بعد، لذلك لن تظهر لك المواد والمحاضرات والجدول. تواصل مع شؤون الطلاب أو رئيس دفعتك لربط حسابك.</div>';
+      host.prepend(bar);
+    } catch (e) { /* البانر تحسين — لا يكسر الصفحة */ }
   },
 
   openSearch() {
@@ -1877,6 +2015,11 @@ const CBS = {
         { href: `/manage-attendance.html${bp}`,      icon: 'ri-calendar-check-line', label: 'الحضور' },
         { href: `/quizzes.html${bp}`,                icon: 'ri-question-answer-line', label: 'الاختبارات' },
         { href: `/profile.html${bp}`,                icon: 'ri-user-3-line',        label: 'حسابي' },
+      ];
+    } else if (primaryRole === 'gate') {
+      items = [
+        { href: `/nfc-gate.html`,                    icon: 'ri-door-open-line',     label: 'البوابة' },
+        { href: `/profile.html`,                     icon: 'ri-user-3-line',        label: 'حسابي' },
       ];
     } else if (primaryRole === 'dean' || primaryRole === 'admin') {
       items = [
@@ -2594,6 +2737,9 @@ const CBS = {
     if (!/\/(dashboard|admin_dashboard)\.html$/.test(location.pathname)) return;
     const user = this.getUser();
     if (!user || user.firstLogin) return;
+    /* العميد يُعرض أمام الإدارة: لا جولة تفتح فوق لوحته تلقائياً.
+       متاحة له يدوياً من الملف الشخصي (الجولة التعريفية). */
+    if ((user.roles || []).some(r => r === 'dean' || r === 'admin')) return;
     let seen = false;
     try { seen = localStorage.getItem(`${this._ONBOARD_KEY}:${user.id || user._id}`) === '1'; } catch (e) {}
     if (!seen) setTimeout(() => this.showOnboarding(), 700);
@@ -3530,6 +3676,7 @@ const CBS = {
       this._dedupePageHeadings();                      // إزالة العناوين المكرّرة
       this._normalizeShell();                          // ترويسة موحّدة: رجوع · العنوان · الإجراءات
       this._initGlobalSearch(); // Global search overlay
+      this._checkStudentBatch(); // بانر "حسابك غير مربوط بدفعة"
       this.initScrollAnimations(); // Scroll animations for cards and stats
       
       // تهيئة الإشعارات الحقيقية (FCM) وقنوات Android (تطبيق الهاتف فقط) — القنوات تُنشأ داخلها
@@ -4316,6 +4463,27 @@ CBS.vibrate = function(ms = 30) {
    قارئ يفشل في مسحها. الآن نستخدم مكتبة qrcode-generator (MIT) المضمّنة
    محلياً في /vendor/qrcode.min.js  ترميز حقيقي مع تصحيح أخطاء ودعم UTF-8
    (ضروري للأسماء العربية). */
+/* ميزة الحضور بالبطاقة (تجريبية): هل هي مفعّلة على الخادم؟
+   طلب مباشر لا يمر بذاكرة apiGet المؤقتة — تلك تعيد آخر رد ناجح حتى بعد 404
+   فتبقى روابط الميزة ظاهرة بعد إطفائها. النتيجة تُحفظ 5 دقائق في الجلسة. */
+CBS.nfcEnabled = async function({ fresh = false } = {}) {
+  const KEY = 'cbs_nfc_enabled';
+  if (!fresh) {
+    try { const c = JSON.parse(sessionStorage.getItem(KEY) || 'null'); if (c && Date.now() - c.at < 5 * 60 * 1000) return c.on; } catch (e) { /* ignore */ }
+  }
+  if (!CBS.getToken || !CBS.getToken()) return false;
+  let on = false;
+  try {
+    let r = await CBS._fetchWithTimeout(API_BASE + '/api/nfc/status', { headers: CBS._getHeaders() });
+    if (r.status === 401) r = await CBS.apiGet('/api/nfc/status');
+    on = Boolean(r && r.ok);
+  } catch (e) {
+    return !navigator.onLine; // دون اتصال: لا نخفي صفحة قد تعمل دون اتصال
+  }
+  try { sessionStorage.setItem(KEY, JSON.stringify({ on, at: Date.now() })); } catch (e) { /* ignore */ }
+  return on;
+};
+
 CBS.renderQRCode = function(canvasOrId, text, options = {}) {
   const canvas = typeof canvasOrId === 'string' ? document.getElementById(canvasOrId) : canvasOrId;
   if (!canvas) return false;
@@ -4723,4 +4891,85 @@ if (document.readyState === 'loading') {
     CBS.initModalClose();
     showOfflineBanner();
   }
+})();
+
+/* ===== استجابة فورية للمس =====
+   أزرار مثل «حفظ» و«تحميل» لم تكن تُظهر أي أثر حتى يرد الخادم (ثانية أو أكثر
+   على شبكة الهاتف)، فيظن المستخدم أن اللمسة لم تُسجَّل ويضغط مجدداً.
+   1) لحظة اللمس: الزر ينضغط بصرياً (cbs-pressed) ويبقى الأثر 140ms على الأقل
+      حتى تُرى اللمسة السريعة.
+   2) إن بدأ الزر طلباً للخادم واستغرق أكثر من 150ms: يظهر مؤشر تحميل داخله
+      ويُمنع الضغط المكرر حتى يكتمل الطلب. الصفحات التي تعطّل زرها بنفسها
+      (disabled + نص "جاري…") تُترك كما هي. */
+(function () {
+  const PRESSABLE = 'button, .btn, .ui-act, .ui-primary, .ui-chip, [role="button"], a.hm-row, .hm-row[onclick], .bnav-item';
+  const BUSYABLE = 'button, .btn, .ui-act, .ui-primary, a.btn, [role="button"]';
+  let lastBtn = null, lastAt = 0;
+
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const el = e.target.closest && e.target.closest(PRESSABLE);
+    if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+    el.classList.add('cbs-pressed');
+    const t0 = performance.now();
+    const release = () => {
+      const wait = Math.max(0, 140 - (performance.now() - t0));
+      setTimeout(() => el.classList.remove('cbs-pressed'), wait);
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+  }, { capture: true, passive: true });
+
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest && e.target.closest(BUSYABLE);
+    if (el && el.classList.contains('cbs-busy')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    lastBtn = el || null; lastAt = performance.now();
+  }, true);
+
+  function markBusy(btn, p) {
+    btn._cbsPending = (btn._cbsPending || 0) + 1;
+    const timer = setTimeout(() => {
+      if (!btn._cbsPending || btn.disabled || !btn.isConnected || btn.classList.contains('cbs-busy')) return;
+      if (btn.querySelector('.ri-spin, .spinner, .ri-loader-4-line')) return; // الصفحة أظهرت مؤشرها
+      btn.classList.add('cbs-busy');
+      btn.setAttribute('aria-busy', 'true');
+      const s = document.createElement('span');
+      s.className = 'cbs-spin'; s.setAttribute('aria-hidden', 'true');
+      btn.prepend(s);
+    }, 150);
+    const done = () => {
+      btn._cbsPending = Math.max(0, (btn._cbsPending || 1) - 1);
+      if (btn._cbsPending) return;
+      clearTimeout(timer);
+      btn.classList.remove('cbs-busy');
+      btn.removeAttribute('aria-busy');
+      btn.querySelectorAll(':scope > .cbs-spin').forEach(x => x.remove());
+    };
+    p.then(done, done);
+  }
+
+  // متاحة للصفحات أيضاً: CBS.busyWhile(btn, promise) لعمل طويل لا يمر عبر fetch (تصدير PDF مثلاً)
+  if (typeof CBS !== 'undefined') CBS.busyWhile = (btn, p) => { if (btn && p && p.then) markBusy(btn, Promise.resolve(p)); return p; };
+
+  const nativeFetch = window.fetch && window.fetch.bind(window);
+  if (!nativeFetch) return;
+  window.fetch = function (input, init) {
+    const p = nativeFetch(input, init);
+    // الطلب الذي يبدأ خلال 300ms من الضغط ينسب إلى ذلك الزر
+    if (lastBtn && performance.now() - lastAt < 300 && lastBtn.isConnected) {
+      try { markBusy(lastBtn, p); } catch (e) { /* لا نكسر الطلب أبداً */ }
+    }
+    return p;
+  };
+})();
+
+/* تجديد التوكن قبل انتهائه: عند التحميل وعند العودة للتطبيق */
+(function () {
+  if (typeof CBS === 'undefined' || !CBS.scheduleTokenRefresh) return;
+  if (CBS.getToken()) CBS.scheduleTokenRefresh();
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && CBS.getToken()) CBS.scheduleTokenRefresh();
+  });
 })();

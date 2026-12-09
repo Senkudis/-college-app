@@ -263,3 +263,31 @@ button.ui-icon-btn { width: 40px !important; height: 40px !important; min-width:
 .ui-card-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 0.78rem; color: var(--text-muted); }
 .ui-card-meta span { display: inline-flex; align-items: center; gap: 4px; }
 .ui-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+
+/* ===== استجابة فورية للمس (انظر آخر app.js) =====
+   transform بلا transition عمداً: قواعد الأزرار العامة تفرض transition
+   للألوان فقط بـ !important، والانضغاط يجب أن يظهر في نفس الإطار. */
+.cbs-pressed:not(:disabled):not(.cbs-busy) { transform: scale(.97); filter: brightness(.93); }
+.hm-row.cbs-pressed, a.hm-row.cbs-pressed { transform: none; background: var(--bg-hover) !important; filter: none; }
+.cbs-busy { pointer-events: none; cursor: progress; opacity: .85; }
+.cbs-spin {
+  display: inline-block; flex: none; width: 1em; height: 1em; margin-inline-end: .45em; vertical-align: -.15em;
+  border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cbs-pressed:not(:disabled) { transform: none; }
+  .cbs-spin { animation-duration: 1.6s; }
+}
+.btn-icon.cbs-busy > :not(.cbs-spin), .ui-icon-btn.cbs-busy > :not(.cbs-spin) { display: none; }
+.btn-icon.cbs-busy .cbs-spin, .ui-icon-btn.cbs-busy .cbs-spin { margin: 0; }
+
+/* زر إغلاق فوق الترويسات الملوّنة (بدل الأنماط المضمّنة المتكررة) */
+.cbs-hero-close{
+  width:36px;height:36px;flex:0 0 36px;border:0;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.16);color:#fff;font-size:1.2rem;cursor:pointer;
+  transition:background .18s ease, transform .12s ease;
+}
+.cbs-hero-close:hover{background:rgba(255,255,255,.26)}
+.cbs-hero-close:focus-visible{outline:2px solid #fff;outline-offset:2px}

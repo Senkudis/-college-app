@@ -1,0 +1,10 @@
+{
+  "name": "ntag424-provision",
+  "private": true,
+  "version": "1.0.0",
+  "description": "تهيئة بطاقات NTAG 424 DNA بقارئ USB (PC/SC) لمنصة كلية النصر التقنية",
+  "main": "provision.js",
+  "scripts": { "start": "node provision.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "nfc-pcsc": "^0.8.1" }
+}

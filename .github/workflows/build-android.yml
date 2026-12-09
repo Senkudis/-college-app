@@ -1,0 +1,89 @@
+name: Build Android App
+
+on:
+  workflow_dispatch: # تشغيل يدوي بضغطة زر
+  push:
+    branches:
+      - main
+      - feature/nfc-gate # نسخة تجربة تهيئة البطاقات من الهاتف (APK غير موقّع)
+    paths:
+      - 'android/**'
+      - 'www/**'
+      - 'capacitor.config.json'
+      - 'package.json'
+      - '.github/workflows/build-android.yml'
+
+# البناء على خوادم GitHub لا على جهاز المطوّر (الجهاز المحلي مصاب ولا يُوثق بمخرجاته).
+# بدون الأسرار يبني APK للتجربة غير موقّع للنشر. مع الأسرار يبني AAB موقّعاً جاهزاً لـ Google Play.
+#   ANDROID_KEYSTORE_BASE64   — ملف مفتاح الرفع (upload key) مرمّزاً: base64 -w0 upload.jks
+#   ANDROID_KEYSTORE_PASSWORD — كلمة مرور الملف
+#   ANDROID_KEY_ALIAS         — اسم المفتاح داخل الملف
+#   ANDROID_KEY_PASSWORD      — كلمة مرور المفتاح
+# تُضاف من: Settings ← Secrets and variables ← Actions. لا تُكتب في أي ملف في المستودع.
+jobs:
+  build:
+    name: Build Android (Gradle & Capacitor)
+    runs-on: ubuntu-latest
+    env:
+      HAS_SIGNING: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Node Dependencies
+        run: npm ci || npm install
+
+      - name: Sync Capacitor Android Project
+        run: npx cap sync android
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Restore signing key
+        if: env.HAS_SIGNING == 'true'
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release bundle (AAB)
+        if: env.HAS_SIGNING == 'true'
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:bundleRelease --no-daemon
+
+      - name: Build debug APK (no signing secrets)
+        if: env.HAS_SIGNING != 'true'
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.HAS_SIGNING == 'true' && 'android-release-aab' || 'android-debug-apk' }}
+          path: |
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

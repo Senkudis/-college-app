@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>تفاصيل المقرر | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
   <style>
     /* ===== PDF Modal Header Responsive ===== */
     .pdf-header-wrap {
@@ -310,9 +310,9 @@
   جميع الحقوق محفوظة &copy; <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
-<script src="/js/socket-client.js?v=2026110101" defer></script>
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
+<script src="/js/socket-client.js?v=2026120801" defer></script>
 <script>
   CBS.init();
   const subjectId = new URLSearchParams(location.search).get('id');
@@ -1029,7 +1029,7 @@ async function doAiFlashcards() {
       res.innerHTML = '<div class="flashcard-grid">' +
         data.cards.map((c,i) =>
           `<div class="flashcard" onclick="this.classList.toggle('open')">
-        <button class="flashcard-q" aria-label="رجوع"><span>${i+1}. ${CBS.escapeHTML(c.q)}</span><i class="ri-arrow-down-s-line"></i></div>
+        <div class="flashcard-q" role="button" tabindex="0"><span>${i+1}. ${CBS.escapeHTML(c.q)}</span><i class="ri-arrow-down-s-line"></i></div>
             <div class="flashcard-a">${CBS.escapeHTML(c.a)}</div>
           </div>`
         ).join('') + '</div>' +

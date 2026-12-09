@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>سجل الحضور | كلية النصر التقنية</title>
   <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2026110101">
-  <link rel="stylesheet" href="/css/mobile.css?v=2026110101">
-  <link rel="stylesheet" href="/css/ui.css?v=2026110101">
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
   <!-- يُنتج ملف xlsx حقيقياً؛ بدونه يتراجع التصدير إلى CSV -->
   <script src="/vendor/xlsx.full.min.js"></script>
   <style>
@@ -101,6 +101,8 @@
         <p>عرض تفاصيل حضور وانصراف الطلاب</p>
       </div>
     </div>
+  <a href="/excuses.html" class="ui-act" id="excuseLink" hidden style="width:100%;justify-content:center;margin-bottom:12px"><i class="ri-file-shield-2-line"></i> تقديم عذر غياب</a>
+  <a href="/nfc-checkin.html" class="ui-act" id="nfcCheckinLink" hidden style="width:100%;justify-content:center;margin-bottom:12px"><i class="ri-qr-scan-2-line"></i> تسجيل حضوري الآن (QR)</a>
   <div class="page-header">
     <div class="page-header-left">
       <div class="page-icon"><i class="ri-calendar-check-line"></i></div>
@@ -143,11 +145,16 @@
   جميع الحقوق محفوظة &copy; <span id="year"></span> النظام الجامعي المتكامل
 </footer>
 
-<script src="/js/shared.js?v=2026110101"></script>
-<script src="/js/app.js?v=2026110101"></script>
-<script src="/js/socket-client.js?v=2026110101" defer></script>
+<script src="/js/shared.js?v=2026120801"></script>
+<script src="/js/app.js?v=2026120801"></script>
+<script src="/js/socket-client.js?v=2026120801" defer></script>
 <script>
   CBS.init();
+  // الحضور بالـQR (تجريبي) — للطالب والليدر فقط، حين تكون الميزة مفعّلة
+  if ((CBS.getUser().roles || []).some(r => r === 'student' || r === 'leader')) {
+    document.getElementById('excuseLink').hidden = false;
+    CBS.nfcEnabled().then(on => { if (on) document.getElementById('nfcCheckinLink').hidden = false; });
+  }
   const user = CBS.getUser();
   const userRole = CBS.getPrimaryRole(user);
   if (userRole === 'admin') {
@@ -175,11 +182,17 @@
   const pct = r => `\u2066${r}%\u2069`;
 
   function renderPersonal(list) {
-    const present = list.filter(h => h.status === 'present').length;
-    const rate = list.length ? Math.round(present / list.length * 100) : 0;
+    /* سجلات مقرر حُذف (subject = null) تظهر في السجل التفصيلي باسم
+       "مقرر محذوف"، لكنها لا تدخل في النسبة ولا في "حسب المادة" — كانت تظهر
+       مادةً باسم "غير محدد" وتغيّر نسبة الطالب. */
+    // الحصة المعذورة لا تدخل في النسبة — نفس قاعدة الخادم
+    const counted = list.filter(h => h.subject && h.subject.name && h.status !== 'excused');
+    const excusedN = list.filter(h => h.status === 'excused').length;
+    const present = counted.filter(h => h.status === 'present').length;
+    const rate = counted.length ? Math.round(present / counted.length * 100) : 0;
     const bySubject = {};
-    list.forEach(h => {
-      const k = h.subject?.name || 'غير محدد';
+    counted.forEach(h => {
+      const k = h.subject.name;
       bySubject[k] = bySubject[k] || { total: 0, present: 0 };
       bySubject[k].total++;
       if (h.status === 'present') bySubject[k].present++;
@@ -189,7 +202,7 @@
       <div class="ui-card att-hero">
         <div class="att-hero-rate" data-tone="${toneOf(rate)}">${pct(rate)}</div>
         <div><div class="ui-card-title">نسبة حضورك</div>
-          <div class="ui-card-meta"><span>حضرت ${present} من ${list.length} محاضرة</span></div>
+          <div class="ui-card-meta"><span>حضرت ${present} من ${counted.length} محاضرة${excusedN ? ` · ${excusedN} بعذر لا تُحسب` : ''}</span></div>
           ${rate < 75 ? '<div class="att-warn-line"><i class="ri-error-warning-line"></i> أقل من الحد الأدنى المطلوب (75٪)</div>' : ''}</div>
       </div>
       <div class="hm-sec-head" style="margin-top:20px"><h2 class="hm-sec-title">حسب المادة</h2></div>
@@ -199,11 +212,12 @@
           <div class="hm-row-body"><div class="hm-row-title">${CBS.escapeHTML(name)}</div><div class="hm-row-meta">${v.present} من ${v.total} محاضرة</div></div>
           <span class="hm-row-end"><span class="hm-chip" data-tone="${toneOf(r)}">${pct(r)}</span></span></div>`;
       }).join('')}</div>`;
-    const rows = list.map(h => `<div class="hm-row">
-        <span class="hm-ic" data-tone="${h.status === 'present' ? 'success' : 'danger'}"><i class="${h.status === 'present' ? 'ri-check-line' : 'ri-close-line'}"></i></span>
-        <div class="hm-row-body"><div class="hm-row-title">${CBS.escapeHTML(h.subject?.name || 'غير محدد')}</div><div class="hm-row-meta">${CBS.escapeHTML(dateLabel(h.date))}</div></div>
-        <span class="hm-row-end"><span class="hm-chip" data-tone="${h.status === 'present' ? 'success' : 'danger'}">${h.status === 'present' ? 'حاضر' : 'غائب'}</span></span>
-      </div>`).join('');
+    const ST = { present: ['success', 'ri-check-line', 'حاضر'], excused: ['info', 'ri-file-shield-2-line', 'بعذر'], absent: ['danger', 'ri-close-line', 'غائب'] };
+    const rows = list.map(h => { const st = ST[h.status] || ST.absent; return `<div class="hm-row">
+        <span class="hm-ic" data-tone="${st[0]}"><i class="${st[1]}"></i></span>
+        <div class="hm-row-body"><div class="hm-row-title">${CBS.escapeHTML(h.subject?.name || 'مقرر محذوف')}</div><div class="hm-row-meta">${CBS.escapeHTML(dateLabel(h.date))}</div></div>
+        <span class="hm-row-end"><span class="hm-chip" data-tone="${st[0]}">${st[2]}</span></span>
+      </div>`; }).join('');
     document.getElementById('historyGrid').innerHTML = summary +
       `<div class="hm-sec-head" style="margin-top:20px"><h2 class="hm-sec-title">السجل</h2></div><div class="hm-list">${rows}</div>`;
   }
@@ -218,11 +232,11 @@
     document.getElementById('historyGrid').innerHTML = '<div class="hm-list">' + list.map(h => {
       const students = h.students || [];
       const present = students.filter(s => s.status === 'present').length;
-      const total = students.length;
+      const total = students.filter(s => s.status !== 'excused').length;
       const rate = total ? Math.round(present / total * 100) : 0;
       return `<a class="hm-row" href="#" onclick="viewDetail('${CBS.escapeHTML(h._id)}');return false">
         <span class="hm-ic"><i class="ri-calendar-check-line"></i></span>
-        <div class="hm-row-body"><div class="hm-row-title">${CBS.escapeHTML(h.subject?.name || 'غير محدد')}</div>
+        <div class="hm-row-body"><div class="hm-row-title">${CBS.escapeHTML(h.subject?.name || 'مقرر محذوف')}</div>
           <div class="hm-row-meta">${CBS.escapeHTML(dateLabel(h.date))} · حضر ${present} من ${total}</div></div>
         <span class="hm-row-end"><span class="hm-chip" data-tone="${toneOf(rate)}">${pct(rate)}</span><i class="ri-arrow-left-s-line" aria-hidden="true"></i></span>
       </a>`;
@@ -235,7 +249,7 @@
       currentRecord = await CBS.readJson(res);
       currentRecord.students = currentRecord.students || [];
       const present = currentRecord.students.filter(s => s.status === 'present').length;
-      const total   = currentRecord.students.length;
+      const total   = currentRecord.students.filter(s => s.status !== 'excused').length;
       const absent  = total - present;
       // بدون حارس القسمة كانت النسبة تظهر NaN% عند سجل بلا طلاب
       const rate    = total ? Math.round(present / total * 100) : 0;
@@ -251,7 +265,7 @@
       document.getElementById('studentList').innerHTML = currentRecord.students.map(s => `
         <div class="student-item">
           <div><div class="s-name">${CBS.escapeHTML(s.student?.name) || '-'}</div><div class="s-num">${CBS.escapeHTML(s.student?.studentId || s.student?.email || '')}</div></div>
-          <span class="badge ${s.status === 'present' ? 'badge-success' : 'badge-danger'}">${s.status === 'present' ? 'حاضر' : 'غائب'}</span>
+          <span class="badge ${s.status === 'present' ? 'badge-success' : s.status === 'excused' ? 'badge-primary' : 'badge-danger'}">${s.status === 'present' ? 'حاضر' : s.status === 'excused' ? 'بعذر' : 'غائب'}</span>
         </div>`).join('');
 
       CBS.openModal('detailModal');
@@ -290,7 +304,7 @@
             <div style="font-size:1rem;font-weight:700;color:#1e293b;">${i + 1}. ${CBS.escapeHTML(s.student?.name) || '-'}</div>
             <div style="font-size:0.8rem;color:#64748b;direction:ltr;text-align:right;">${CBS.escapeHTML(s.student?.studentId || s.student?.email || '')}</div>
           </div>
-          <span style="font-size:0.9rem;font-weight:bold;color:${s.status === 'present' ? '#16a34a' : '#dc2626'};background:${s.status === 'present' ? '#dcfce7' : '#fee2e2'};padding:4px 14px;border-radius:20px;">${s.status === 'present' ? 'حاضر' : 'غائب'}</span>
+          <span style="font-size:0.9rem;font-weight:bold;color:${s.status === 'present' ? '#16a34a' : '#dc2626'};background:${s.status === 'present' ? '#dcfce7' : '#fee2e2'};padding:4px 14px;border-radius:20px;">${s.status === 'present' ? 'حاضر' : s.status === 'excused' ? 'بعذر' : 'غائب'}</span>
         </div>`).join('')}
       <div style="margin-top:24px;text-align:center;font-size:0.85rem;color:#94a3b8;">تم الإصدار عبر النظام الجامعي المتكامل</div>`;
   }

@@ -225,7 +225,13 @@ router.put("/:id", auth, role("dean", "doctor", "leader", "admin"), async (req, 
 router.get("/", auth, async (req, res) => {
   try {
     const subjectFilter = await getAccessibleSubjectFilter(req.user);
-    const accessibleSubjects = await Subject.find(subjectFilter).select("_id");
+    /* ?batch=: سياق الدفعة المختار في الواجهة. بدونه كانت إدارة المحاضرات
+       تعرض محاضرات كل الدفعات وإن اختار العميد "دفعة 25". */
+    const requestedBatch = req.query.batch;
+    const batchScoped = requestedBatch && mongoose.Types.ObjectId.isValid(requestedBatch)
+      ? { $and: [subjectFilter, { batches: new mongoose.Types.ObjectId(requestedBatch) }] }
+      : subjectFilter;
+    const accessibleSubjects = await Subject.find(batchScoped).select("_id");
     const accessibleIds = accessibleSubjects.map(subject => subject._id);
 
     /* دعم التصفية بمادة واحدة: بدونها كانت الصفحة تعرض محاضرات كل المواد

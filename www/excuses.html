@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <script>if(localStorage.getItem('darkMode')==='true' || (!localStorage.getItem('darkMode') && window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.setAttribute('data-theme', 'dark');}</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>أعذار الغياب | كلية النصر التقنية</title>
+  <link href="/vendor/remixicon/remixicon.css" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css?v=2026120801">
+  <link rel="stylesheet" href="/css/mobile.css?v=2026120801">
+  <link rel="stylesheet" href="/css/ui.css?v=2026120801">
+  <style>
+    .ex-form { display: grid; gap: 12px; }
+    .ex-form label { display: grid; gap: 6px; font-size: .85rem; font-weight: 700; color: var(--text-main); }
+    .ex-form input, .ex-form select, .ex-form textarea {
+      min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--hm-surface, var(--bg-card)); color: var(--text-main); font: inherit; font-size: .9rem;
+    }
+    .ex-form textarea { min-height: 84px; resize: vertical; }
+    .ex-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .ex-hint { font-size: .78rem; color: var(--text-muted); line-height: 1.6; font-weight: 500; }
+    .ex-item { padding: 14px; border-radius: 14px; background: var(--hm-surface, var(--bg-card)); border: 1px solid var(--border); margin-bottom: 10px; }
+    .ex-item-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+    .ex-item b { color: var(--text-main); font-size: .92rem; }
+    .ex-meta { font-size: .78rem; color: var(--text-muted); line-height: 1.7; margin-top: 2px; }
+    .ex-reason { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--bg-hover); font-size: .85rem; color: var(--text-main); white-space: pre-wrap; }
+    .ex-note { margin-top: 6px; font-size: .8rem; color: var(--text-muted); }
+    .ex-acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .ex-acts .btn { flex: 1; min-height: 40px; display: flex; gap: 6px; align-items: center; justify-content: center; }
+    .ex-tabs { margin: 4px 0 14px; }
+    .ex-img { max-width: 100%; border-radius: 12px; display: block; margin: 0 auto; }
+  </style>
+</head>
+<body>
+
+<header class="main-header">
+  <div class="header-brand">
+    <img src="/assets/logo.png" class="header-logo" alt="شعار كلية النصر التقنية - جامعة النصر التقنية">
+    <div class="header-title-group">
+      <strong>كلية النصر التقنية</strong>
+      <small>أعذار الغياب</small>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn-icon" onclick="CBS.toggleDark()" title="الوضع الليلي" aria-label="تبديل الوضع الليلي"><i class="ri-moon-line" id="themeIcon"></i></button>
+  </div>
+</header>
+
+<div class="page-content">
+  <div class="welcome-banner" style="--page-accent:#0369a1">
+    <div class="welcome-banner-icon-wrap"><i class="ri-file-shield-2-line welcome-banner-icon"></i></div>
+    <div class="welcome-banner-body">
+      <h2>أعذار الغياب</h2>
+      <p id="bannerText">الغياب بعذر معتمد لا يُحسب في نسبة حضورك</p>
+    </div>
+  </div>
+
+  <!-- واجهة الطالب -->
+  <section id="studentView" hidden>
+    <div class="ui-card" style="margin-bottom:16px">
+      <div class="ui-card-title" style="margin-bottom:10px">تقديم عذر</div>
+      <form class="ex-form" id="exForm" onsubmit="submitExcuse(event)">
+        <div class="ex-dates">
+          <label>من<input type="date" id="exFrom" required></label>
+          <label>إلى<input type="date" id="exTo" required></label>
+        </div>
+        <label>المادة<select id="exSubject"><option value="">كل المواد في هذه الأيام</option></select></label>
+        <label>سبب الغياب<textarea id="exReason" maxlength="500" required placeholder="مثال: مرض، ظرف عائلي، مهمة رسمية"></textarea></label>
+        <label>مستند داعم (اختياري)
+          <input type="file" id="exFile" accept="image/jpeg,image/png,application/pdf">
+          <span class="ex-hint">صورة أو PDF حتى 5MB، مثل تقرير طبي. يطّلع عليه العميد فقط.</span>
+        </label>
+        <button type="submit" class="btn btn-primary" id="exSubmit" style="min-height:46px"><i class="ri-send-plane-line"></i> إرسال العذر</button>
+      </form>
+    </div>
+    <div class="hm-sec-head"><h2 class="hm-sec-title">أعذاري</h2></div>
+    <div id="myList"></div>
+  </section>
+
+  <!-- واجهة الإدارة -->
+  <section id="staffView" hidden>
+    <div class="ui-chips ex-tabs" id="statusChips" aria-label="حالة العذر">
+      <button type="button" class="ui-chip" data-s="pending" aria-pressed="true">بانتظار المراجعة</button>
+      <button type="button" class="ui-chip" data-s="approved" aria-pressed="false">المعتمدة</button>
+      <button type="button" class="ui-chip" data-s="rejected" aria-pressed="false">المرفوضة</button>
+    </div>
+    <div id="staffList"></div>
+  </section>
+</div>
+
+<div class="modal-overlay" id="fileModal">
+  <div class="modal-box" style="max-width:640px;">
+    <div class="modal-header">
+      <span class="modal-title">مستند العذر</span>
+      <button class="modal-close" onclick="CBS.closeModal('fileModal')" aria-label="إغلاق"><i class="ri-close-line"></i></button>
+    </div>
+    <div class="modal-body" id="fileBody"></div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+<footer class="main-footer">
+  حقوق النشر &copy; <span id="year"></span> كلية النصر التقنية
+</footer>
+
+<script charset="UTF-8" src="/js/shared.js?v=2026120801"></script>
+<script charset="UTF-8" src="/js/app.js?v=2026120801"></script>
+<script>
+  CBS.init({ requireRoles: ['student', 'leader', 'dean', 'admin'] });
+  document.getElementById('year').textContent = new Date().getFullYear();
+  const esc = s => CBS.escapeHTML(String(s ?? ''));
+  const roles = CBS.getUser()?.roles || [];
+  const isStaff = roles.some(r => r === 'dean' || r === 'admin');
+  const BASE = typeof API_BASE !== 'undefined' ? API_BASE : '';
+  const dayLabel = d => { const x = new Date(d + 'T00:00:00'); return isNaN(x) ? d : x.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'short', day: 'numeric', month: 'short' }); };
+  const rangeLabel = e => e.from === e.to ? dayLabel(e.from) : `${dayLabel(e.from)} إلى ${dayLabel(e.to)}`;
+  const STATUS = { pending: ['قيد المراجعة', 'warning'], approved: ['معتمد', 'success'], rejected: ['مرفوض', 'danger'] };
+  const chip = s => `<span class="hm-chip" data-tone="${STATUS[s][1]}">${STATUS[s][0]}</span>`;
+  const todayStr = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+
+  async function readJson(res, fallback) {
+    let j = {}; try { j = await res.json(); } catch { /* */ }
+    if (!res.ok || j.success === false) throw new Error(j.message || fallback);
+    return j;
+  }
+
+  /* ───── الطالب ───── */
+  async function loadSubjects() {
+    try {
+      const res = await CBS.apiGet('/api/subjects');
+      const j = await res.json();
+      const list = Array.isArray(j) ? j : (j.subjects || j.data?.subjects || j.data || []);
+      document.getElementById('exSubject').insertAdjacentHTML('beforeend',
+        (Array.isArray(list) ? list : []).map(s => `<option value="${esc(s._id)}">${esc(s.name)}</option>`).join(''));
+    } catch { /* القائمة اختيارية */ }
+  }
+
+  async function loadMine() {
+    const host = document.getElementById('myList');
+    try {
+      const j = await readJson(await CBS.apiGet('/api/excuses/mine'), 'تعذر جلب الأعذار');
+      const list = j.data?.excuses || [];
+      host.innerHTML = list.length ? list.map(e => `<div class="ex-item">
+        <div class="ex-item-top"><div><b>${esc(rangeLabel(e))}</b>
+          <div class="ex-meta">${esc(e.subject?.name || 'كل المواد')}${e.status === 'approved' && e.appliedCount ? ` · ${e.appliedCount} حصة بعذر` : ''}</div></div>${chip(e.status)}</div>
+        <div class="ex-reason">${esc(e.reason)}</div>
+        ${e.reviewNote ? `<div class="ex-note">ملاحظة الإدارة: ${esc(e.reviewNote)}</div>` : ''}
+        <div class="ex-acts">
+          ${e.hasFile ? `<button type="button" class="btn btn-outline" onclick="openFile('${esc(e._id)}','${esc(e.fileType)}')"><i class="ri-attachment-2"></i> المستند</button>` : ''}
+          ${e.status === 'pending' ? `<button type="button" class="btn btn-outline" onclick="withdraw('${esc(e._id)}')"><i class="ri-arrow-go-back-line"></i> سحب</button>` : ''}
+        </div></div>`).join('')
+        : `<div class="hm-list"><div class="hm-row hm-empty"><span class="hm-ic" data-tone="info"><i class="ri-file-list-3-line"></i></span><div class="hm-row-body"><div class="hm-row-title">لا أعذار بعد</div><div class="hm-row-meta">إن غبت لسبب مقبول قدّم عذرك هنا</div></div></div></div>`;
+    } catch (e) { host.innerHTML = `<div class="alert alert-danger show">${esc(e.message)}</div>`; }
+  }
+
+  async function submitExcuse(ev) {
+    ev.preventDefault();
+    const btn = document.getElementById('exSubmit');
+    const fd = new FormData();
+    fd.append('from', document.getElementById('exFrom').value);
+    fd.append('to', document.getElementById('exTo').value || document.getElementById('exFrom').value);
+    fd.append('reason', document.getElementById('exReason').value.trim());
+    const subj = document.getElementById('exSubject').value; if (subj) fd.append('subject', subj);
+    const f = document.getElementById('exFile').files[0];
+    if (f) {
+      if (f.size > 5 * 1024 * 1024) { CBS.toast('الملف كبير', 'الحد الأقصى 5MB', 'error'); return; }
+      fd.append('file', f);
+    }
+    btn.disabled = true;
+    try {
+      await readJson(await fetch(BASE + '/api/excuses', { method: 'POST', headers: { Authorization: 'Bearer ' + CBS.getToken() }, body: fd }), 'تعذر إرسال العذر');
+      CBS.toast('أُرسل العذر', 'ستراجعه إدارة الكلية', 'success');
+      document.getElementById('exForm').reset();
+      setDefaults();
+      loadMine();
+    } catch (e) { CBS.toast('تعذر الإرسال', e.message, 'error'); }
+    finally { btn.disabled = false; }
+  }
+
+  async function withdraw(id) {
+    if (!confirm('سحب هذا العذر؟')) return;
+    try {
+      await readJson(await CBS.apiPost('/api/excuses/' + encodeURIComponent(id), {}, 'DELETE'), 'تعذر السحب');
+      CBS.toast('سُحب العذر', '', 'success'); loadMine();
+    } catch (e) { CBS.toast('تعذر السحب', e.message, 'error'); }
+  }
+
+  function setDefaults() {
+    const t = todayStr();
+    ['exFrom', 'exTo'].forEach(id => { const el = document.getElementById(id); el.value = t; el.max = t; });
+  }
+
+  /* ───── الإدارة ───── */
+  let staffStatus = 'pending';
+  async function loadStaff() {
+    const host = document.getElementById('staffList');
+    CBS.showLoading('staffList', 'جاري التحميل...', 'skeleton-list');
+    try {
+      const j = await readJson(await CBS.apiGet('/api/excuses?status=' + staffStatus), 'تعذر جلب الأعذار');
+      const list = j.data?.excuses || [];
+      host.innerHTML = list.length ? list.map(e => `<div class="ex-item">
+        <div class="ex-item-top"><div><b>${esc(e.student?.name || '')}</b>
+          <div class="ex-meta">${[e.student?.studentId, e.student?.batch].filter(Boolean).map(esc).join(' · ')}</div>
+          <div class="ex-meta">${esc(rangeLabel(e))} · ${esc(e.subject?.name || 'كل المواد')}</div></div>${chip(e.status)}</div>
+        <div class="ex-reason">${esc(e.reason)}</div>
+        ${e.reviewNote ? `<div class="ex-note">ملاحظة: ${esc(e.reviewNote)}</div>` : ''}
+        ${e.status === 'approved' ? `<div class="ex-note">تحوّلت ${e.appliedCount} حصة إلى «بعذر» عند الاعتماد، وتُطبَّق تلقائياً على ما يُرصد لاحقاً ضمن المدة.</div>` : ''}
+        <div class="ex-acts">
+          ${e.hasFile ? `<button type="button" class="btn btn-outline" onclick="openFile('${esc(e._id)}','${esc(e.fileType)}')"><i class="ri-attachment-2"></i> المستند</button>` : ''}
+          ${e.status === 'pending' ? `<button type="button" class="btn btn-outline" onclick="decide('${esc(e._id)}','reject')"><i class="ri-close-line"></i> رفض</button>
+          <button type="button" class="btn btn-primary" onclick="decide('${esc(e._id)}','approve')"><i class="ri-check-line"></i> اعتماد</button>` : ''}
+        </div></div>`).join('')
+        : `<div class="hm-list"><div class="hm-row hm-empty"><span class="hm-ic" data-tone="info"><i class="ri-inbox-line"></i></span><div class="hm-row-body"><div class="hm-row-title">لا أعذار هنا</div></div></div></div>`;
+    } catch (e) { host.innerHTML = `<div class="alert alert-danger show">${esc(e.message)}</div>`; }
+  }
+
+  async function decide(id, action) {
+    let note = '';
+    if (action === 'reject') {
+      note = prompt('سبب الرفض (يصل للطالب في إشعار):', '');
+      if (note === null) return;
+      if (!note.trim()) { CBS.toast('سبب الرفض مطلوب', '', 'error'); return; }
+    } else if (!confirm('اعتماد العذر؟ يتحوّل غياب الطالب ضمن المدة إلى «بعذر».')) return;
+    try {
+      const j = await readJson(await CBS.apiPost(`/api/excuses/${encodeURIComponent(id)}/${action}`, { note }), 'تعذر الحفظ');
+      CBS.toast(action === 'approve' ? 'اعتُمد العذر' : 'رُفض العذر', j.message || '', 'success');
+      loadStaff();
+    } catch (e) { CBS.toast('تعذر الحفظ', e.message, 'error'); }
+  }
+
+  document.getElementById('statusChips').addEventListener('click', e => {
+    const b = e.target.closest('.ui-chip'); if (!b) return;
+    staffStatus = b.dataset.s;
+    document.querySelectorAll('#statusChips .ui-chip').forEach(c => c.setAttribute('aria-pressed', String(c === b)));
+    loadStaff();
+  });
+
+  /* المستند خلف المصادقة: نجلبه بالرمز ثم نعرضه */
+  async function openFile(id, type) {
+    try {
+      const res = await fetch(BASE + '/api/excuses/' + encodeURIComponent(id) + '/file', { headers: { Authorization: 'Bearer ' + CBS.getToken() } });
+      if (!res.ok) throw new Error('تعذر فتح المستند');
+      const blob = await res.blob();
+      if ((type || blob.type).startsWith('image/')) {
+        const url = URL.createObjectURL(blob);
+        document.getElementById('fileBody').innerHTML = `<img class="ex-img" src="${url}" alt="مستند العذر">`;
+        CBS.openModal('fileModal');
+      } else {
+        await CBS.openFileExternally(await blob.arrayBuffer(), 'excuse.pdf', '');
+      }
+    } catch (e) { CBS.toast('تعذر فتح المستند', e.message, 'error'); }
+  }
+
+  if (isStaff) {
+    document.getElementById('staffView').hidden = false;
+    document.getElementById('bannerText').textContent = 'مراجعة أعذار الطلاب. الاعتماد يحوّل غيابهم ضمن المدة إلى «بعذر» فلا يُحسب في النسبة.';
+    loadStaff();
+  } else {
+    document.getElementById('studentView').hidden = false;
+    setDefaults();
+    loadSubjects();
+    loadMine();
+  }
+</script>
+</body>
+</html>

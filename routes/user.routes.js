@@ -28,7 +28,7 @@ router.post("/", authMiddleware, roleMiddleware("dean", "admin"), async (req, re
     }
 
     // التحقق من أن الأدوار صحيحة (roles قد تصل نصاً مفرداً وليس مصفوفة)
-    const validRoles = ["student", "leader", "doctor", "dean", "admin"];
+    const validRoles = ["student", "leader", "doctor", "dean", "admin", "gate"];
     const rolesArr = Array.isArray(roles) ? roles : [roles];
     const invalidRoles = rolesArr.filter(role => !validRoles.includes(role));
 
@@ -137,52 +137,106 @@ router.get("/doctors", authMiddleware, roleMiddleware("dean", "doctor"), async (
   }
 });
 
-// طلب المستخدم حذف حسابه (Account Deletion)
-/* حذف الحساب — متطلب إلزامي في App Store (بند 5.1.1(v)) وGoogle Play.
-   آبل لا تقبل "تعطيل الحساب" بديلاً عن الحذف، وتشترط أن يبدأ المستخدم
-   الحذف من داخل التطبيق دون مراسلة الدعم. الكود السابق كان يعطّل الحساب
-   ويسمّي ذلك "طلب حذف" — وهو ما يُرفض عند المراجعة.
+/* حذف الحساب — طلب يراجعه العميد/المسؤول، مع مهلة تنفيذ تلقائي.
+   متطلب App Store (بند 5.1.1v) وGoogle Play: أن يبدأ المستخدم الحذف من
+   داخل التطبيق دون مراسلة الدعم، وألا يتعلّق إلى الأبد. لذلك:
+   - الطلب يُسجَّل والحساب يبقى يعمل، والطالب يستطيع إلغاءه.
+   - العميد/المسؤول يوافق (حذف فوري) أو يرفض بسبب.
+   - بلا قرار خلال المهلة يُنفَّذ الحذف تلقائياً (مهمة يومية في server.js).
+   الحذف يمسح البيانات الشخصية، وتبقى السجلات الأكاديمية والمالية مجهولة الهوية. */
+const accountDeletion = require("../utils/accountDeletion");
+const Notification = require("../models/Notification");
 
-   ما يحدث الآن:
-   1. تُمسح البيانات الشخصية فوراً (الاسم، البريد، الهاتف، الأجهزة،
-      الجلسة، المفاتيح الحيوية) فلا يبقى ما يعرّف الشخص.
-   2. يُعلَّم الحساب محذوفاً فيختفي من كل الاستعلامات.
-   3. تبقى السجلات الأكاديمية والمالية مرتبطة بمعرّف مجهول الهوية —
-      وهو ما يفرضه النظام الجامعي والمحاسبي، ويُذكر صراحةً للمستخدم
-      قبل التأكيد وفي سياسة الخصوصية. */
+async function notifyUser(req, userId, title, message) {
+  try {
+    const n = await Notification.create({ title, message, type: "normal", target: "custom", recipients: [String(userId)], createdBy: req.user?.id || null });
+    req.app?.get("io")?.to(`user:${userId}`).emit("notification:new", { _id: n._id, title, message, type: n.type, createdAt: n.createdAt });
+  } catch (e) { console.error("[AccountDeletion] فشل الإشعار:", e.message); }
+}
+
+// حالة طلبي
+router.get("/deletion-request", authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select("deletionRequest");
+    if (!user) return fail(res, "مستخدم غير موجود", 404);
+    return success(res, { request: accountDeletion.statusOf(user) });
+  } catch (err) { return serverError(res, err, "حالة طلب الحذف"); }
+});
+
+// إرسال طلب الحذف (لا يحذف فوراً)
 router.post("/request-deletion", authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
-    if (!user) return res.status(404).json({ success: false, message: "مستخدم غير موجود" });
+    if (!user) return fail(res, "مستخدم غير موجود", 404);
+    if (!user.deletionRequest?.requestedAt) {
+      user.deletionRequest = {
+        requestedAt: new Date(),
+        reason: String(req.body?.reason || "").trim().slice(0, 500),
+        rejectedAt: null,
+        rejectReason: ""
+      };
+      await user.save();
+    }
+    const request = accountDeletion.statusOf(user);
+    return success(res, { request }, `تم إرسال طلب حذف حسابك. ستراجعه إدارة الكلية، ويُنفَّذ تلقائياً بعد ${accountDeletion.GRACE_DAYS} يوماً إن لم يُتخذ قرار. يمكنك إلغاء الطلب قبل ذلك.`);
+  } catch (err) { return serverError(res, err, "طلب حذف الحساب"); }
+});
 
-    const anonId = String(user._id).slice(-6);
-
-    user.name = `حساب محذوف ${anonId}`;
-    // بريد فريد لا يشير إلى شخص، ويُبقي فهرس التفرّد سليماً
-    user.email = `deleted-${user._id}@deleted.invalid`;
-    user.phone = "";
-    user.password = require("crypto").randomBytes(32).toString("hex");
-    user.fcmTokens = [];
-    user.webPushSubscriptions = [];
-    user.passkeys = [];
-    user.currentSessionId = null;
-    user.currentChallenge = null;
-    user.resetPasswordCode = null;
-    user.resetPasswordExpires = null;
-    user.blockedUsers = [];
-    user.isActive = false;
-    user.deletedAt = new Date();
+// إلغاء طلبي
+router.post("/cancel-deletion", authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user) return fail(res, "مستخدم غير موجود", 404);
+    user.deletionRequest = { ...(user.deletionRequest?.toObject?.() || {}), requestedAt: null, reason: "" };
     await user.save();
+    return success(res, { request: accountDeletion.statusOf(user) }, "تم إلغاء طلب حذف الحساب");
+  } catch (err) { return serverError(res, err, "إلغاء طلب الحذف"); }
+});
 
-    res.json({
-      success: true,
-      message: "تم حذف حسابك وإزالة بياناتك الشخصية نهائياً.",
-      retained: "تبقى السجلات الأكاديمية والمالية بصيغة مجهولة الهوية وفق اللوائح الجامعية."
-    });
-  } catch (error) {
-    console.error("Delete account error:", error);
-    res.status(500).json({ success: false, message: "خطأ في السيرفر" });
-  }
+// قائمة الطلبات للعميد/المسؤول
+router.get("/deletion-requests", authMiddleware, roleMiddleware("dean", "admin"), async (req, res) => {
+  try {
+    const users = await User.find({ "deletionRequest.requestedAt": { $ne: null } })
+      .populate("batch", "name")
+      .select("name email studentId roles batch deletionRequest")
+      .lean();
+    const requests = users
+      .filter(u => u.deletionRequest?.requestedAt)
+      .map(u => ({
+        _id: u._id, name: u.name, email: u.email, studentId: u.studentId || "", roles: u.roles,
+        batch: u.batch?.name || "",
+        requestedAt: u.deletionRequest.requestedAt,
+        reason: u.deletionRequest.reason || "",
+        dueAt: accountDeletion.dueAt(u.deletionRequest.requestedAt)
+      }))
+      .sort((a, b) => new Date(a.requestedAt) - new Date(b.requestedAt));
+    return success(res, { requests, graceDays: accountDeletion.GRACE_DAYS });
+  } catch (err) { return serverError(res, err, "طلبات حذف الحسابات"); }
+});
+
+// الموافقة: حذف فوري
+router.post("/deletion-requests/:id/approve", authMiddleware, roleMiddleware("dean", "admin"), async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user || !user.deletionRequest?.requestedAt) return fail(res, "لا يوجد طلب حذف لهذا الحساب", 404);
+    if (String(user._id) === String(req.user.id)) return fail(res, "لا يمكنك الموافقة على حذف حسابك بنفسك", 400);
+    await accountDeletion.anonymize(user);
+    return success(res, {}, "تم حذف الحساب وإزالة بياناته الشخصية");
+  } catch (err) { return serverError(res, err, "الموافقة على حذف الحساب"); }
+});
+
+// الرفض: يبقى الحساب ويُبلَّغ صاحبه بالسبب
+router.post("/deletion-requests/:id/reject", authMiddleware, roleMiddleware("dean", "admin"), async (req, res) => {
+  try {
+    const reason = String(req.body?.reason || "").trim().slice(0, 500);
+    if (!reason) return fail(res, "اكتب سبب الرفض ليصل للطالب");
+    const user = await User.findById(req.params.id);
+    if (!user || !user.deletionRequest?.requestedAt) return fail(res, "لا يوجد طلب حذف لهذا الحساب", 404);
+    user.deletionRequest = { requestedAt: null, reason: "", rejectedAt: new Date(), rejectReason: reason };
+    await user.save();
+    await notifyUser(req, user._id, "طلب حذف الحساب", `لم تتم الموافقة على حذف حسابك: ${reason}. للاستفسار راجع إدارة الكلية.`);
+    return success(res, {}, "تم رفض الطلب وإبلاغ صاحب الحساب");
+  } catch (err) { return serverError(res, err, "رفض طلب الحذف"); }
 });
 
 // ==========================================
@@ -319,6 +373,22 @@ router.get("/me/id-card", authMiddleware, (req, res) => {
   return success(res, { code: createIdCardCode(req.user.id) });
 });
 
+/* ملف المستخدم الحالي من قاعدة البيانات: النسخة المحفوظة في localStorage
+   وقت الدخول لا تحمل اسم الدفعة ولا آخر دخول، فكانت بطاقة الهوية عالقة
+   على "..." والحقل يقول "غير متاح". */
+router.get("/me", authMiddleware, async (req, res) => {
+  try {
+    const me = await User.findById(req.user.id)
+      .select("name email roles batch batches studentId lastLogin createdAt")
+      .populate("batch", "name code")
+      .lean();
+    if (!me) return res.status(404).json({ success: false, message: "المستخدم غير موجود" });
+    return success(res, { user: me });
+  } catch (error) {
+    serverError(res, error, "جلب الملف الشخصي");
+  }
+});
+
 // جلب مستخدم محدد (للعميد فقط)
 router.get("/:id", authMiddleware, roleMiddleware("dean", "admin"), async (req, res) => {
   try {
@@ -402,7 +472,7 @@ router.put("/:id", authMiddleware, roleMiddleware("dean", "admin"), async (req, 
     if (name) updateData.name = name.trim();
     if (email) updateData.email = normalizeEmail(email);
     if (roles) {
-      const validRoles = ["student", "leader", "doctor", "dean", "admin"];
+      const validRoles = ["student", "leader", "doctor", "dean", "admin", "gate"];
       const rolesArr = Array.isArray(roles) ? roles : [roles];
       const invalidRoles = rolesArr.filter(role => !validRoles.includes(role));
       
@@ -419,6 +489,33 @@ router.put("/:id", authMiddleware, roleMiddleware("dean", "admin"), async (req, 
     if (isActive !== undefined) updateData.isActive = Boolean(isActive);
     if (req.body.batch !== undefined) updateData.batch = req.body.batch || null;
     if (req.body.batches !== undefined) updateData.batches = Array.isArray(req.body.batches) ? req.body.batches : [];
+
+    /* الرقم الجامعي اختياري: نص فارغ يحذفه، وغير ذلك يُوحَّد ويُتحقق من تفرّده. */
+    let unsetStudentId = false;
+    if (req.body.studentId !== undefined) {
+      const sid = String(req.body.studentId ?? "").trim().toUpperCase();
+      if (!sid) {
+        unsetStudentId = true;
+      } else {
+        if (!/^[A-Z0-9][A-Z0-9\-\/]{1,29}$/.test(sid)) {
+          return fail(res, "الرقم الجامعي يقبل الحروف الإنجليزية والأرقام و- و/ فقط (حتى 30 حرفاً)");
+        }
+        const taken = await User.findOne({ studentId: sid, _id: { $ne: req.params.id } }).select("_id").lean();
+        if (taken) return fail(res, "الرقم الجامعي مسجل لطالب آخر");
+        updateData.studentId = sid;
+      }
+    }
+
+    /* طالب/ليدر بلا دفعة يرى منصة فارغة (تقويم، مواد، رسوم "غير محدد").
+       التعديل كان يسمح بإفراغ الدفعة — هذا مصدر الطلاب "غير المحددين". */
+    const finalRoles = updateData.roles || user.roles || [];
+    const finalBatch = updateData.batch !== undefined ? updateData.batch : user.batch;
+    const isStudentAccount = finalRoles.includes("student") || finalRoles.includes("leader");
+    const isStaffAccount = finalRoles.some(r => ["dean", "doctor", "admin"].includes(r));
+    const touchesBatchOrRole = updateData.batch !== undefined || updateData.roles !== undefined;
+    if (touchesBatchOrRole && isStudentAccount && !isStaffAccount && !finalBatch) {
+      return fail(res, "الطالب والليدر يجب أن يكونا مربوطين بدفعة");
+    }
 
     /* كلمة المرور من نموذج التعديل: كانت تُرسل ويُتجاهَل الحقل بصمت بينما
        تظهر رسالة "تم تحديث المستخدم" — فيظن العميد أنه غيّرها ويبقى الطالب
@@ -444,7 +541,7 @@ router.put("/:id", authMiddleware, roleMiddleware("dean", "admin"), async (req, 
     // تنفيذ التحديث
     const updatedUser = await User.findByIdAndUpdate(
       req.params.id,
-      { $set: updateData },
+      unsetStudentId ? { $set: updateData, $unset: { studentId: 1 } } : { $set: updateData },
       { returnDocument: 'after', runValidators: true }
     ).select("-password -resetPasswordCode");
 
@@ -648,7 +745,7 @@ router.get('/portfolio/:id', authMiddleware, async (req, res) => {
     if (isDean) {
       const [totalBatches, totalStudents, totalDoctors, allSubjects] = await Promise.all([
         Batch.countDocuments({ status: 'active' }),
-        User.countDocuments({ roles: 'student', deletedAt: null }),
+        User.countDocuments(require('../utils/studentCount').enrolledStudentFilter()),
         User.countDocuments({ roles: 'doctor', deletedAt: null }),
         Subject.find({}).select('name code level').lean()
       ]);
@@ -754,7 +851,7 @@ router.get('/portfolio/:id', authMiddleware, async (req, res) => {
     let presentClasses = 0;
     myRecords.forEach(rec => {
       const entry = (rec.students || []).find(st => st.student && String(st.student) === myId);
-      if (!entry) return;
+      if (!entry || entry.status === 'excused') return;
       totalClasses++;
       if (entry.status === 'present') presentClasses++;
     });
