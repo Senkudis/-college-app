@@ -38,12 +38,17 @@ const nfcSun = require("../utils/nfcSun");
  * القرار مع دعم NTAG 424 SUN: الرابط الموقّع يُتحقق منه أولاً (وعدّاده يتقدم)،
  * ثم يكمل القرار العادي بمعرّف البطاقة الأصلي المستخرج منه.
  */
-async function decideWithSun(reader, { uid, token, direction, sun }) {
-  if (!sun) return gate.decide({ reader, uid, token, direction });
-  const s = await nfcSun.check(sun, { mode: "strict" });
-  if (s.ok) return gate.decide({ reader, uid: s.uid, direction });
+async function decideWithSun(reader, { uid, token, direction, sun }, { mode = "strict", at, now } = {}) {
+  if (!sun) return gate.decide({ reader, uid, token, direction, at, now });
+  const s = await nfcSun.check(sun, { mode });
+  if (s.ok) {
+    // أول رابط موقّع لبطاقة كانت مسجلة بنوع آخر: صارت 424، فلا تبقى في الذاكرة المؤقتة بنوعها القديم
+    if (s.card && s.card.cardType !== "ntag424") gate.clearCardCache();
+    const r = await gate.decide({ reader, uid: s.uid, direction, at, now, sunVerified: true });
+    return { ...r, sunFlags: s.flags };
+  }
   const dir = reader.direction === "in" || reader.direction === "out" ? reader.direction : (direction === "out" ? "out" : "in");
-  return { decision: "deny", reason: s.reason, direction: dir, uid: s.uid || null, card: s.card || null, user: null, alert: s.reason !== "sun_disabled" };
+  return { decision: "deny", reason: s.reason, direction: dir, uid: s.uid || null, card: s.card || null, user: null, alert: s.reason !== "sun_disabled", sunFlags: s.flags };
 }
 const NfcSession = require("../models/NfcSession");
 const NfcTap = require("../models/NfcTap");
@@ -104,7 +109,7 @@ async function recordEvent(reader, r, { method, clientEventId = null, clientAt =
     direction: r.direction,
     decision: decision || r.decision,
     reason: r.reason,
-    method, flags: r.alert ? [...flags, "alert"] : flags,
+    method, flags: [...new Set([...flags, ...(r.sunFlags || []), ...(r.alert ? ["alert"] : [])])],
     clientEventId, clientAt, latencyMs, at: new Date()
   };
   return NfcGateEvent.create(doc);
@@ -171,7 +176,10 @@ router.post("/gate/events", readerLimiter, readerAuth, async (req, res) => {
       if (atMs === null || atMs > now + 2 * 60 * 1000 || atMs < now - 30 * 24 * 3600 * 1000) flags.push("bad_client_time");
       const at = atMs !== null && !flags.includes("bad_client_time") ? new Date(atMs) : new Date(now);
 
-      const r = await gate.decide({ reader: req.reader, uid: e.uid, token: e.token, direction: e.direction, at, now });
+      /* رابط 424 المحفوظ مع الحدث: يُتحقق منه بوضع offline (العدّاد الأقدم مقبول بعلامة لأن الطابور
+         قد يصل بعد لمسات أحدث). القارئ فتح من قائمته المحلية، فالنسخة تنكشف هنا بعد عودة الشبكة. */
+      const sun = e.sun && typeof e.sun === "object" ? e.sun : null;
+      const r = await decideWithSun(req.reader, { uid: e.uid, token: e.token, direction: e.direction, sun }, { mode: "offline", at, now });
       const deviceDecision = e.decision === "allow" ? "allow" : "deny";
       // الحدث يسجّل ما حدث فعلاً عند الباب، ونعلّمه إن خالف حكم الخادم الآن
       if (deviceDecision !== r.decision) flags.push("offline_mismatch");

@@ -4,6 +4,10 @@
  * يقرأ معرّف البطاقة الجامعية (Mifare Classic / NTAG) ويسأل المنصة:
  *   POST /api/nfc/gate/check  →  سماح (أخضر + نغمة قصيرة + فتح القفل) أو رفض (أحمر + نغمة طويلة)
  *
+ * بطاقات NTAG 424 DNA (من 1.2.0): يقرأ أيضاً رابطها الموقّع (picc_data + cmac) الذي
+ * يتغير مع كل لمسة ويرسله مع المعرّف. الخادم يرفض بطاقة 424 تصله بمعرّفها وحده،
+ * لأن نسخ المعرّف على بطاقة أخرى سهل أما الرابط الموقّع فلا. القارئ لا يحمل أي مفتاح.
+ *
  * عند انقطاع الشبكة أو بطء الخادم يقرر من «قائمة السماح» المحفوظة على
  * الذاكرة (هاش المعرّفات لا المعرّفات نفسها)، ويحفظ الحدث ليرفعه لاحقاً
  * إلى /api/nfc/gate/events، فلا يضيع سجل أي عبور.
@@ -30,7 +34,7 @@
 
 #include "config.h"
 
-#define FIRMWARE_VERSION "gate-1.1.0"
+#define FIRMWARE_VERSION "gate-1.2.0"
 
 #ifndef GATE_TFT
 #define GATE_TFT 0
@@ -72,6 +76,14 @@ struct QueuedEvent {
   String id, uid;
   bool allowed;
   uint32_t at;     // ثوانٍ منذ 1970، أو 0 إن لم تُضبط الساعة بعد
+  String picc, cmac; // رابط 424 الموقّع إن وُجد — الخادم يتحقق منه عند الرفع فتنكشف النسخة
+};
+
+/* ───────────── رابط NTAG 424 الموقّع (SUN) ───────────── */
+struct Sun {
+  bool ok = false;
+  char picc[33] = {0};  // 16 بايت hex
+  char cmac[17] = {0};  // 8 بايت hex
 };
 std::vector<QueuedEvent> queue;
 
@@ -109,6 +121,70 @@ String allowHash(const String &salt, const String &uid) {
 uint32_t nowEpoch() {
   time_t t = time(nullptr);
   return t > 1700000000 ? (uint32_t)t : 0;
+}
+
+/* ═══════════════ قراءة رابط NTAG 424 ═══════════════
+   PN532 يفعّل ISO-DEP تلقائياً عند اكتشاف البطاقة، فنرسل أوامر ISO 7816 مباشرة:
+   اختيار تطبيق NDEF ← اختيار ملف E104 ← قراءة الطول ثم الرابط على دفعات.
+   ذاكرة PN532 لا تتسع لأكثر من ~50 بايت في الرد، فنقرأ 40 بايتاً في كل مرة.
+   بطاقة Mifare Classic ترفض أول أمر فنرجع فوراً ونكمل بالمعرّف وحده. */
+
+// يعيد طول الرد بلا SW، أو -1 إن فشل الأمر أو لم يكن SW = 9000
+int apdu(const uint8_t *cmd, uint8_t len, uint8_t *resp, uint8_t cap) {
+  uint8_t buf[60];
+  uint8_t rlen = sizeof(buf);
+  if (!nfc.inDataExchange((uint8_t *)cmd, len, buf, &rlen)) return -1;
+  if (rlen < 2 || buf[rlen - 2] != 0x90 || buf[rlen - 1] != 0x00) return -1;
+  uint8_t n = rlen - 2;
+  if (n > cap) n = cap;
+  memcpy(resp, buf, n);
+  return n;
+}
+
+bool isHexStr(const char *s, int n) {
+  for (int i = 0; i < n; i++) if (!isxdigit((unsigned char)s[i])) return false;
+  return true;
+}
+
+// يبحث عن name= في النص ويأخذ بعده n خانة hex
+bool takeParam(const char *text, const char *name, char *out, int n) {
+  const char *p = strstr(text, name);
+  if (!p) return false;
+  p += strlen(name);
+  if ((int)strlen(p) < n || !isHexStr(p, n)) return false;
+  memcpy(out, p, n);
+  out[n] = 0;
+  return true;
+}
+
+Sun readSun() {
+  Sun s;
+  static const uint8_t SEL_APP[] = { 0x00, 0xA4, 0x04, 0x00, 0x07, 0xD2, 0x76, 0x00, 0x00, 0x85, 0x01, 0x01, 0x00 };
+  static const uint8_t SEL_NDEF[] = { 0x00, 0xA4, 0x00, 0x0C, 0x02, 0xE1, 0x04 };
+  uint8_t r[48];
+  if (apdu(SEL_APP, sizeof(SEL_APP), r, sizeof(r)) < 0) return s;
+  if (apdu(SEL_NDEF, sizeof(SEL_NDEF), r, sizeof(r)) < 0) return s;
+  const uint8_t READ_LEN[] = { 0x00, 0xB0, 0x00, 0x00, 0x02 };
+  if (apdu(READ_LEN, sizeof(READ_LEN), r, sizeof(r)) != 2) return s;
+  uint16_t nlen = ((uint16_t)r[0] << 8) | r[1];
+  if (nlen < 20 || nlen > 200) return s;
+
+  char text[202];
+  uint16_t got = 0;
+  while (got < nlen) {
+    uint16_t off = 2 + got;
+    uint8_t want = (uint8_t)std::min<uint16_t>(nlen - got, 40);
+    const uint8_t cmd[] = { 0x00, 0xB0, (uint8_t)(off >> 8), (uint8_t)(off & 0xFF), want };
+    int n = apdu(cmd, sizeof(cmd), r, sizeof(r));
+    if (n <= 0) return s;
+    for (int i = 0; i < n && got < nlen; i++) {
+      char c = (char)r[i];
+      text[got++] = (c >= 0x20 && c < 0x7F) ? c : '.'; // رأس سجل NDEF ثنائي: لا نريد صفراً يقطع النص
+    }
+  }
+  text[got] = 0;
+  s.ok = takeParam(text, "picc_data=", s.picc, 32) && takeParam(text, "cmac=", s.cmac, 16);
+  return s;
 }
 
 /* ───────────── الضوء والصوت والقفل ───────────── */
@@ -343,7 +419,7 @@ bool offlineDecision(const String &uid) {
 void saveQueue() {
   File f = LittleFS.open(QUEUE_FILE, "w");
   if (!f) return;
-  for (auto &e : queue) f.printf("%s,%s,%d,%lu\n", e.id.c_str(), e.uid.c_str(), e.allowed ? 1 : 0, (unsigned long)e.at);
+  for (auto &e : queue) f.printf("%s,%s,%d,%lu,%s,%s\n", e.id.c_str(), e.uid.c_str(), e.allowed ? 1 : 0, (unsigned long)e.at, e.picc.c_str(), e.cmac.c_str());
   f.close();
 }
 
@@ -352,19 +428,31 @@ void loadQueue() {
   if (!f) return;
   while (f.available()) {
     String line = f.readStringUntil('\n');
+    line.trim();
     int a = line.indexOf(','), b = line.indexOf(',', a + 1), c = line.indexOf(',', b + 1);
     if (a < 0 || b < 0 || c < 0) continue;
-    queue.push_back({ line.substring(0, a), line.substring(a + 1, b), line.substring(b + 1, c) == "1", (uint32_t)line.substring(c + 1).toInt() });
+    // 1.2.0 أضاف حقلين (picc, cmac)؛ سطور الطابور من 1.1.0 بلا هذين الحقلين تُقرأ كما هي
+    int d = line.indexOf(',', c + 1), e = d < 0 ? -1 : line.indexOf(',', d + 1);
+    QueuedEvent q;
+    q.id = line.substring(0, a);
+    q.uid = line.substring(a + 1, b);
+    q.allowed = line.substring(b + 1, c) == "1";
+    q.at = (uint32_t)line.substring(c + 1, d < 0 ? line.length() : d).toInt();
+    if (d >= 0 && e >= 0) { q.picc = line.substring(d + 1, e); q.cmac = line.substring(e + 1); }
+    queue.push_back(q);
   }
   f.close();
   if (!queue.empty()) Serial.printf("[queue] restored %u events\n", (unsigned)queue.size());
 }
 
-void enqueue(const String &uid, bool allowed) {
+void enqueue(const String &uid, bool allowed, const Sun &sun) {
   if (queue.size() >= QUEUE_MAX) queue.erase(queue.begin()); // الأقدم يخرج أولاً
   char id[24];
   snprintf(id, sizeof(id), "%08lx-%lu", (unsigned long)bootId, (unsigned long)++eventCounter);
-  queue.push_back({ String(id), uid, allowed, nowEpoch() });
+  QueuedEvent q;
+  q.id = String(id); q.uid = uid; q.allowed = allowed; q.at = nowEpoch();
+  if (sun.ok) { q.picc = sun.picc; q.cmac = sun.cmac; }
+  queue.push_back(q);
   saveQueue();
 }
 
@@ -381,6 +469,11 @@ void flushQueue() {
     o["decision"] = queue[i].allowed ? "allow" : "deny";
     o["at"] = queue[i].at;
     o["direction"] = DIRECTION;
+    if (queue[i].picc.length() == 32 && queue[i].cmac.length() == 16) {
+      JsonObject s = o["sun"].to<JsonObject>();
+      s["picc_data"] = queue[i].picc;
+      s["cmac"] = queue[i].cmac;
+    }
   }
   String payload, body;
   serializeJson(doc, payload);
@@ -405,8 +498,10 @@ void heartbeat() {
 
 /* ═══════════════ المسح ═══════════════ */
 
-void handleCard(const String &uid) {
-  String payload = String("{\"uid\":\"") + uid + "\",\"direction\":\"" + DIRECTION + "\"}";
+void handleCard(const String &uid, const Sun &sun) {
+  String payload = String("{\"uid\":\"") + uid + "\",\"direction\":\"" + DIRECTION + "\"";
+  if (sun.ok) payload += String(",\"sun\":{\"picc_data\":\"") + sun.picc + "\",\"cmac\":\"" + sun.cmac + "\"}";
+  payload += "}";
   String body;
   unsigned long t0 = millis();
   int code = request("POST", "/api/nfc/gate/check", payload, body, CHECK_TIMEOUT_MS);
@@ -414,7 +509,7 @@ void handleCard(const String &uid) {
   if (code == 200) {
     JsonDocument doc;
     bool ok = !deserializeJson(doc, body) && String(doc["decision"] | "") == "allow";
-    Serial.printf("[check] %s → %s (%s) %lums\n", uid.c_str(), ok ? "allow" : "deny",
+    Serial.printf("[check] %s%s → %s (%s) %lums\n", uid.c_str(), sun.ok ? " +sun" : "", ok ? "allow" : "deny",
                   (const char *)(doc["reason"] | "-"), millis() - t0);
     String photo = doc["photo"] | "";
     if (ok) { unsigned long t = millis(); openNow(); screenResult(true, photo); settleAllow(t); }
@@ -428,10 +523,12 @@ void handleCard(const String &uid) {
     signalDeny();
     return;
   }
-  // شبكة مقطوعة أو الخادم بطيء: القرار من القائمة المحلية، والحدث يُرفع لاحقاً
+  /* شبكة مقطوعة أو الخادم بطيء: القرار من القائمة المحلية، والحدث يُرفع لاحقاً.
+     القارئ لا يحمل مفاتيح 424 فلا يتحقق من الرابط هنا؛ يحفظه مع الحدث والخادم يتحقق منه
+     عند الرفع، فإن كانت نسخة سُجّل الحدث بتنبيه للعميد. */
   bool ok = offlineDecision(uid);
   Serial.printf("[offline] %s → %s (code %d)\n", uid.c_str(), ok ? "allow" : "deny", code);
-  enqueue(uid, ok);
+  enqueue(uid, ok, sun);
   if (ok) { unsigned long t = millis(); openNow(); screenResult(true, ""); settleAllow(t); }
   else { screenResult(false, ""); signalDeny(); }
 }
@@ -484,7 +581,12 @@ void loop() {
   if (nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uidBytes, &uidLen, 100) && (uidLen == 4 || uidLen == 7 || uidLen == 10)) {
     String uid = hexUid(uidBytes, uidLen);
     // البطاقة الموضوعة على القارئ تُقرأ مراراً — حدث واحد لكل لمسة
-    if (!(uid == lastUid && millis() - lastUidAt < SAME_CARD_DEBOUNCE_MS)) handleCard(uid);
+    if (!(uid == lastUid && millis() - lastUidAt < SAME_CARD_DEBOUNCE_MS)) {
+      // الرابط يُقرأ والبطاقة ما زالت على القارئ (معرّف 7 بايت = NTAG/DESFire؛ Classic بـ 4 بايت لا يُسأل)
+      Sun sun;
+      if (uidLen == 7) sun = readSun();
+      handleCard(uid, sun);
+    }
     lastUid = uid;
     lastUidAt = millis();
     return;

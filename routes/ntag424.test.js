@@ -82,7 +82,7 @@ const subjectId = "6688f555e555555555555a51";
 const U = {};
 const CARD = { s1: "04A1A2A3A4A5A6", s2: "04B1B2B3B4B5B6", lost: "04C1C2C3C4C5C6", free: "04D1D2D3D4D5D6" };
 async function api(path, options = {}) {
-  const headers = {};
+  const headers = { ...(options.headers || {}) };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   let body = options.body;
   if (body !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(body); }
@@ -175,6 +175,47 @@ test.describe("NTAG 424 in the platform", () => {
     assert.strictEqual(r.data.data.reason, "sun_replay");
     const ev = getStore("NfcGateEvent").find(e => e.reason === "sun_replay");
     assert.ok(ev.flags.includes("alert"));
+  });
+
+  test("a 424 card is refused by its UID alone (a copied UID), at the kiosk and at the ESP32 reader", async () => {
+    // CARD.s2 became ntag424 on its first signed tap in the previous test
+    const reader = await post("/api/nfc/readers", U.dean, { name: "بوابة رئيسية 424", direction: "in" });
+    const rid = reader.data.data.reader?._id || reader.data.data._id;
+    const key = reader.data.data.key;
+    assert.ok(key, reader.text);
+    let r = await post(`/api/nfc/readers/${rid}/kiosk-check`, U.dean, { uid: CARD.s2, direction: "in" });
+    assert.strictEqual(r.data.data.decision, "deny", r.text);
+    assert.strictEqual(r.data.data.reason, "sun_required");
+    const dev = (body) => api("/api/nfc/gate/check", { method: "POST", body, headers: { "X-Reader-Key": key } });
+    r = await dev({ uid: CARD.s2, direction: "in" });
+    assert.strictEqual(r.data.decision, "deny", r.text);
+    assert.strictEqual(r.data.reason, "sun_required");
+    r = await dev({ uid: CARD.s2, sun: cardTap(CARD.s2, 40), direction: "in" });
+    assert.strictEqual(r.data.decision, "allow", r.text);
+    const ev = getStore("NfcGateEvent").filter(e => e.reason === "sun_required");
+    assert.ok(ev.length >= 2 && ev.every(e => e.flags.includes("alert")));
+  });
+
+  test("offline events carry the signed link: a queued genuine tap is fine, a copied one is flagged", async () => {
+    const reader = await post("/api/nfc/readers", U.dean, { name: "بوابة خلفية 424", direction: "in" });
+    const key = reader.data.data.key;
+    const now = Math.floor(Date.now() / 1000);
+    const events = [
+      { client_event_id: "off424-a", uid: CARD.s2, sun: cardTap(CARD.s2, 35), decision: "allow", at: now - 60, direction: "in" },
+      { client_event_id: "off424-b", uid: CARD.s2, sun: { ...cardTap(CARD.s2, 36), cmac: "0011223344556677" }, decision: "allow", at: now - 30, direction: "in" },
+      { client_event_id: "off424-c", uid: CARD.s2, decision: "allow", at: now - 10, direction: "in" }
+    ];
+    const r = await api("/api/nfc/gate/events", { method: "POST", body: { events }, headers: { "X-Reader-Key": key } });
+    assert.strictEqual(r.status, 200, r.text);
+    const res = Object.fromEntries(r.data.results.map(x => [x.client_event_id, x]));
+    assert.strictEqual(res["off424-a"].server_decision, "allow", "older counter than the last online tap: accepted, flagged");
+    assert.strictEqual(res["off424-b"].server_decision, "deny");
+    assert.strictEqual(res["off424-c"].server_decision, "deny", "UID only for a 424 card");
+    const stored = getStore("NfcGateEvent");
+    const a = stored.find(e => /off424-a$/.test(e.clientEventId));
+    assert.ok(a.flags.includes("sun_out_of_order"));
+    const b = stored.find(e => /off424-b$/.test(e.clientEventId));
+    assert.ok(b.flags.includes("offline_mismatch") && b.flags.includes("alert"));
   });
 
   test("provisioning hands out one card's keys only, to the dean, and is audited", async () => {

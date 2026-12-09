@@ -34,10 +34,11 @@ const GATE_REASON_AR = {
   outside_hours: "خارج ساعات الدخول",
   invalid_sun: "بطاقة غير أصلية",
   sun_replay: "نسخة من البطاقة — ليست الأصلية",
-  sun_disabled: "التحقق من البطاقة غير مُعدّ"
+  sun_disabled: "التحقق من البطاقة غير مُعدّ",
+  sun_required: "بطاقة 424 بلا رابط تحقق — نسخة، أو قارئ يحتاج تحديثاً"
 };
 // رفض يستحق تنبيه العميد فوراً
-const ALERT_REASONS = new Set(["lost", "suspended", "invalid_signature", "invalid_sun", "sun_replay"]);
+const ALERT_REASONS = new Set(["lost", "suspended", "invalid_signature", "invalid_sun", "sun_replay", "sun_required"]);
 
 /* ───────────── مفاتيح القارئات ───────────── */
 const sha256 = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
@@ -105,7 +106,7 @@ function clearCardCache() { cardCache.clear(); }
 async function lookupCard(uid, now = Date.now()) {
   const hit = cardCache.get(uid);
   if (hit && now - hit.at < CACHE_TTL_MS) return hit;
-  const card = await NfcCard.findOne({ uid }).select("uid user status expiresAt").lean();
+  const card = await NfcCard.findOne({ uid }).select("uid user status expiresAt cardType").lean();
   const user = card
     ? await User.findById(card.user).select("name roles isActive isPendingRegistration studentId batch photoAt").lean()
     : null;
@@ -120,7 +121,10 @@ async function lookupCard(uid, now = Date.now()) {
  * @returns {{ decision: "allow"|"deny", reason: string|null, uid: string|null,
  *            card: object|null, user: object|null, direction: "in"|"out", alert: boolean }}
  */
-async function decide({ reader, uid: rawUid, token, direction, at = new Date(), now = Date.now() }) {
+/* sunVerified: المعرّف جاء من رابط NTAG 424 موقّع تحقق منه المستدعي (nfcSun.check).
+   بطاقة مسجلة كـ 424 لا تُقبل بمعرّفها وحده: نسخ المعرّف على بطاقة أخرى سهل،
+   والرابط الموقّع هو ما لا يُنسخ. */
+async function decide({ reader, uid: rawUid, token, direction, at = new Date(), now = Date.now(), sunVerified = false }) {
   const dir = reader.direction === "in" || reader.direction === "out"
     ? reader.direction
     : (direction === "out" ? "out" : "in");
@@ -144,6 +148,7 @@ async function decide({ reader, uid: rawUid, token, direction, at = new Date(), 
   const { card, user } = await lookupCard(uid, now);
   if (!card) return out("deny", "unknown_card", { uid });
   const base = { uid, card, user };
+  if (card.cardType === "ntag424" && !sunVerified) return out("deny", "sun_required", base);
   if (card.status === "lost") return out("deny", "lost", base);
   if (card.status === "suspended") return out("deny", "suspended", base);
   if (card.status === "expired" || (card.expiresAt && new Date(card.expiresAt).getTime() < at.getTime())) {

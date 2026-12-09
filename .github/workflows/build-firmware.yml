@@ -1,0 +1,37 @@
+name: Build Gate Firmware
+
+# يترجم برنامج قارئ البوابة (ESP32 + PN532) على خوادم GitHub للتأكد من أنه يُبنى دون أخطاء.
+# لا يحتاج أي سر: config.h يُنسخ من config.example.h (قيم شكلية). الملف الناتج للفحص فقط،
+# أما اللوحة الحقيقية فتُبرمج من Arduino IDE بملف config.h الخاص بها.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - feature/nfc-gate
+    paths:
+      - 'firmware/**'
+      - '.github/workflows/build-firmware.yml'
+
+jobs:
+  build:
+    name: Compile esp32-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install arduino-cli
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 core and libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.1.1
+          arduino-cli lib install "Adafruit PN532" "Adafruit BusIO" "ArduinoJson@7.2.1"
+
+      - name: Compile (without screen)
+        run: |
+          cp firmware/esp32-gate/config.example.h firmware/esp32-gate/config.h
+          arduino-cli compile --fqbn esp32:esp32:esp32 --warnings default firmware/esp32-gate
